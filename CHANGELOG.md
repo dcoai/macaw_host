@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- CI runs the family's dependency advisories guard (`ci/advisories.exs`, with a reasoned allowlist that defaults empty), so a locked package with a security advisory, or a retired one, fails the pipeline (#24, macaw#214).
+
 ## v0.3.0 (2026-10-29)
 
 Breaking. The hooks apu needs to adopt the generated ctl (macaw#92), health as terms (macaw#188), and a cleaner test run.

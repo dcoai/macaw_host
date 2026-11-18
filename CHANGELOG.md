@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- `mix hex.publish` first runs the family's drift check, `elixir ci/vendored.exs --reference`, so a vendored CI script edited here, missing or behind claude-tools' `macaw_ci/` stops a release, naming the file; CI's `vendored` job checks every copy against `ci/vendored_manifest.exs`. `ci/rules.exs` is re-vendored to the family's current copy (with its test-file module-order rule), and `ci/raises.exs` is vendored (spec/00 §5, #29).
 - CI runs the family's dependency advisories guard (`ci/advisories.exs`, with a reasoned allowlist that defaults empty), so a locked package with a security advisory, or a retired one, fails the pipeline (#24, macaw#214).
 
 ## v0.3.0 (2026-10-29)

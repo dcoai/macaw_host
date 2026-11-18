@@ -64,3 +64,15 @@ Everything a host holds for an app lives in one data directory:
 ```test:doc-refs
 every Module.fun/arity named in a moduledoc or a function's doc of the macaw_host application exists, as a function or a macro
 ```
+
+## 5. Vendored CI scripts {#host-vendored}
+
+**The family's CI scripts are vendored, and a drifted copy fails** (#29, as macaw_layers#38, macaw_plug#8 and macaw_data#165). `ci/advisories.exs`, `ci/raises.exs`, `ci/release_guard.exs`, `ci/rules.exs`, `ci/spec_links.exs` and `ci/stress.exs` are copied byte for byte from claude-tools' `macaw_ci/`, the family's reference, because CI can't reach it. A copy drifts two ways, and each is caught where it can be seen:
+- **edited here:** `ci/vendored_manifest.exs` holds each copy's SHA-256 as vendored, and CI's `vendored` job (`elixir ci/vendored.exs`) fails on a listed copy that is missing or differs from its hash, and on a manifest that lists none;
+- **left behind:** a reference that moved on is seen only where the reference is, so `mix hex.publish` first runs `elixir ci/vendored.exs --reference` (the reference at `$MACAW_CI_REFERENCE`, else `~/Projects/claude-tools/macaw_ci`, resolved by the script, never written in `mix.exs`), before the release guard. A family script not vendored, a vendored one the family dropped and a copy unlike the reference's each stop the release, naming the file, and so does a reference that isn't there: never a skipped check.
+
+`elixir ci/vendored.exs --vendor` copies the reference in and rewrites the manifest, so the manifest is never edited by hand. `ci/vendored.exs` is macaw_data's script, copied here, not a family copy.
+
+```test:host-vendored-checks
+this library's copies are the ones its manifest names and the manifest lists every family script; --vendor writes copies and a manifest both checks pass; an edited copy, a missing one and an empty manifest fail in CI; at a release a reference that moved on, gained a script or dropped one fails, and an absent reference fails
+```

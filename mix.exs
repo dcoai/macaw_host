@@ -11,8 +11,15 @@ defmodule Macaw.Host.MixProject do
       elixir: "~> 1.18",
       start_permanent: Mix.env() == :prod,
       deps: deps(),
-      # A Hex package is built only from the clean, pushed release tag (dco-tek/macaw/macaw#190).
-      aliases: ["hex.publish": ["cmd elixir ci/release_guard.exs #{@version}", "hex.publish"]],
+      # A publish has every vendored family script the reference's current one (#29,
+      # spec/00 §5), and is of the clean, pushed release tag (dco-tek/macaw/macaw#190).
+      aliases: [
+        "hex.publish": [
+          "cmd elixir ci/vendored.exs --reference",
+          "cmd elixir ci/release_guard.exs #{@version}",
+          "hex.publish"
+        ]
+      ],
       elixirc_paths: elixirc_paths(Mix.env()),
       description:
         "Host glue for deployable Phoenix apps: the literal config.exs on the data volume, " <>

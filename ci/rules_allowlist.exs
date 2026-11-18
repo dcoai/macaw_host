@@ -12,20 +12,20 @@
     call: "Application.fetch_env!",
     count: 2,
     reason:
-      "the release tasks read the host application's own :ecto_repos and :data_dir, named by its app, at the release's edge; exception or removal is decided in macaw_host's removal proposal (macaw#316)"
+      "a recorded exception (#33): migrate/1 reads the host application's own :ecto_repos and config/3 its own :data_dir, the app named by the caller. The release tasks run as the host application, at its edge (bin/<app> eval), and spec/00 §4.4 rule 3 lets an application read its own configuration there"
   },
   %{
     file: "test/macaw/host/health_test.exs",
     call: "Process.sleep",
     count: 6,
     reason:
-      "the health checks under test: a slow check sleeps 150 ms and a stuck one 10 s, so the report's deadline, which is time itself, has something to cut off"
+      "the health checks under test: a slow check sleeps 150 ms and a stuck one 10 s, so the report's deadline, which is time itself, has something to cut off. Kept (#33): a check that answers late but inside the deadline is only slow in time, and only a clock tells it from a fast one"
   },
   %{
     file: "test/macaw/host/health_test.exs",
     call: "System.monotonic_time",
     count: 4,
     reason:
-      "the deadline is the behavior: the report must return within it however its checks hang (rule 1's exception, when time itself is the behavior)"
+      "the deadline is the behavior: the report must return within it however its checks hang (rule 1's exception, when time itself is the behavior). Kept (#33): counting the checks cut off can't replace the bound, because checks waited on one after another, each given the whole deadline (macaw_compose#70), cut off the same checks and answer N deadlines late; only the elapsed time tells the report's one deadline from N"
   }
 ]

@@ -82,7 +82,8 @@ defmodule Macaw.Host.SecretsTest do
       assert Secrets.ensure!(dir, "trimmed") == "kept"
 
       File.mkdir_p!(Path.join(dir, "a_directory"))
-      assert_raise File.Error, fn -> Secrets.ensure!(dir, "a_directory") end
+      assert {:error, "cannot read " <> _ = why} = Secrets.ensure(dir, "a_directory")
+      assert_raise ArgumentError, why, fn -> Secrets.ensure!(dir, "a_directory") end
 
       assert Secrets.ensure!(Path.join(dir, "one"), "k") !=
                Secrets.ensure!(Path.join(dir, "two"), "k")
@@ -124,7 +125,9 @@ defmodule Macaw.Host.SecretsTest do
       assert Bitwise.band(File.stat!(Path.join(data, "k")).mode, 0o777) == 0o600
       refute File.exists?(Path.join(data, "k.tmp"))
 
-      assert_raise FunctionClauseError, fn -> Secrets.put!(data, "k", "") end
+      assert {:error, why} = Secrets.put(data, "k", "")
+      assert why =~ "must be a non-empty string"
+      assert_raise ArgumentError, why, fn -> Secrets.put!(data, "k", "") end
     end
   end
 end

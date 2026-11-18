@@ -396,7 +396,7 @@ defmodule Macaw.Host.ConfigTest do
 
       error = assert_raise ArgumentError, fn -> Literal.read!(path) end
       assert [_, _] = String.split(error.message, "\n")
-      assert_raise File.Error, fn -> Literal.read!(dir) end
+      assert_raise ArgumentError, ~r/^cannot read /, fn -> Literal.read!(dir) end
 
       assert {:ok, %{}} = Literal.read(Path.join(dir, "none.exs"))
       assert {:error, [_, _]} = Literal.read(path)
@@ -534,7 +534,10 @@ defmodule Macaw.Host.ConfigTest do
       assert %{values: %{port: %{value: 4000}}, specs: @specs} =
                :persistent_term.get({Config, :host_load_app})
 
-      assert_raise File.Error, fn ->
+      assert {:error, ["cannot read " <> _]} =
+               Config.load(:host_load_app, @specs, path: dir, env_prefix: "APP", env: %{})
+
+      assert_raise ArgumentError, ~r/^invalid configuration:\n  cannot read /, fn ->
         Config.load!(:host_load_app, @specs, path: dir, env_prefix: "APP", env: %{})
       end
 

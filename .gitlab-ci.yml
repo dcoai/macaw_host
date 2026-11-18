@@ -79,6 +79,15 @@ rules:
     - elixir ci/rules.exs --self-test
     - elixir ci/rules.exs
 
+# Errors are values (ci/raises.exs, the family's copy, #28, spec/00 §6): a raise, throw or
+# exit in lib/ outside ci/raises_allowlist.exs, an entry whose class doesn't hold, and an
+# entry that matches no raise each fail.
+raises:
+  image: $ELIXIR_IMAGE
+  stage: check
+  script:
+    - elixir ci/raises.exs
+
 # The family's vendored CI scripts are the copies they were vendored as (ci/vendored.exs
 # against ci/vendored_manifest.exs, #29, spec/00 §5): a copy edited here, or missing,
 # fails. CI can't reach the family's reference; `mix hex.publish` checks against it.

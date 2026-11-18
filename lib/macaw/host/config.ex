@@ -26,7 +26,11 @@ defmodule Macaw.Host.Config do
   `put!/4` and `delete!/3` edit the file for the `<app>-ctl config` command:
   the value is parsed as a literal, checked against the setting's type, and
   the file is written atomically; nothing is evaluated. `reset!/1` sets a file
-  that no longer parses aside and starts an empty one.
+  that no longer parses aside and starts an empty one. Each answers a value,
+  a file that can't be written included.
+
+  `load/3` answers `{:ok, resolved}` or `{:error, faults}`; `load!/3` is its
+  `!` twin, for a boot that should stop on a broken configuration.
   """
 
   alias Macaw.Host.Config.{Literal, Types}
@@ -99,22 +103,31 @@ defmodule Macaw.Host.Config do
   @doc """
   Reads the file and the environment, resolves, and stores the result under
   `app`. Options: `:path` (the file), `:env_prefix`, `:env` (default
-  `System.get_env/0`). Raises `ArgumentError` listing every fault.
+  `System.get_env/0`). `{:ok, resolved}`, or `{:error, faults}`, every
+  fault at once: the file's (it can't be read, or doesn't parse), else the
+  resolution's. Nothing is stored on an error.
   """
-  @spec load!(atom(), [spec()], keyword()) :: resolved()
-  def load!(app, specs, opts) do
+  @spec load(atom(), [spec()], keyword()) :: {:ok, resolved()} | {:error, [String.t()]}
+  def load(app, specs, opts) do
     prefix = Keyword.fetch!(opts, :env_prefix)
     env = Keyword.get_lazy(opts, :env, &System.get_env/0)
 
-    file =
-      case Literal.parse(read_text(Keyword.fetch!(opts, :path)), Keyword.fetch!(opts, :path)) do
-        {:ok, map} -> map
-        {:error, faults} -> raise ArgumentError, Enum.join(faults, "\n")
-      end
+    with {:ok, file} <- Literal.read(Keyword.fetch!(opts, :path)),
+         {:ok, resolved} <- resolve(specs, env, file, prefix) do
+      :persistent_term.put({__MODULE__, app}, %{values: resolved, specs: specs})
+      {:ok, resolved}
+    end
+  end
 
-    case resolve(specs, env, file, prefix) do
+  @doc """
+  `load/3`'s `!` twin, for a host's boot: the resolved settings, raising
+  `ArgumentError` with `"invalid configuration:"` and each of `load/3`'s
+  faults on its own line.
+  """
+  @spec load!(atom(), [spec()], keyword()) :: resolved()
+  def load!(app, specs, opts) do
+    case load(app, specs, opts) do
       {:ok, resolved} ->
-        :persistent_term.put({__MODULE__, app}, %{values: resolved, specs: specs})
         resolved
 
       {:error, faults} ->
@@ -172,8 +185,8 @@ defmodule Macaw.Host.Config do
   def put!(path, specs, name, text) do
     with {:ok, {key, type}} <- lookup(specs, name),
          {:ok, {literal, value}} <- typed(type, name, text),
-         {:ok, file} <- read_file(path) do
-      Literal.write!(path, Map.put(drop_key(file, key), key, literal), header())
+         {:ok, file} <- read_file(path),
+         :ok <- write_file(path, Map.put(drop_key(file, key), key, literal)) do
       {:ok, value}
     end
   end
@@ -183,7 +196,7 @@ defmodule Macaw.Host.Config do
   def delete!(path, specs, name) do
     with {:ok, {key, _}} <- lookup(specs, name),
          {:ok, file} <- read_file(path) do
-      Literal.write!(path, drop_key(file, key), header())
+      write_file(path, drop_key(file, key))
     end
   end
 
@@ -202,10 +215,10 @@ defmodule Macaw.Host.Config do
     with {:ok, text} <- read_broken(path, name),
          {:error, _faults} <- Literal.parse(text, path),
          {:error, :enoent} <- File.lstat(broken),
-         :ok <- set_aside(path, broken) do
-      # Only once the broken file is safely beside it: a failed rename
-      # leaves it where it was, never lost.
-      Literal.write!(path, %{}, header())
+         :ok <- set_aside(path, broken),
+         # Only once the broken file is safely beside it: a failed rename
+         # leaves it where it was, never lost.
+         :ok <- write_file(path, %{}) do
       {:ok, Path.basename(broken)}
     else
       {:ok, %File.Stat{}} ->
@@ -251,6 +264,14 @@ defmodule Macaw.Host.Config do
   def read_file(path) do
     case Literal.read(path) do
       {:ok, map} -> {:ok, map}
+      {:error, faults} -> {:error, Enum.join(faults, "; ")}
+    end
+  end
+
+  # The ctl's failure is one line: a file that can't be written is that line.
+  defp write_file(path, map) do
+    case Literal.write(path, map, header()) do
+      :ok -> :ok
       {:error, faults} -> {:error, Enum.join(faults, "; ")}
     end
   end
@@ -330,14 +351,6 @@ defmodule Macaw.Host.Config do
 
       {:error, _} ->
         ""
-    end
-  end
-
-  defp read_text(path) do
-    case File.read(path) do
-      {:ok, text} -> text
-      {:error, :enoent} -> "%{}"
-      {:error, reason} -> raise File.Error, reason: reason, action: "read", path: path
     end
   end
 

@@ -37,9 +37,9 @@ a map holding System.cmd(…), @doc, a variable and "#{1 + 1}" on lines 2–5 gi
 
 ### 1.3 Reading a file and a value {#host-config-read}
 
-- `Macaw.Host.Config.Literal.read!/1` returns the map in a file, **`%{}` when the file doesn't exist,** and raises on anything else: `File.Error` when it can't be read, `ArgumentError` listing every fault, one per line.
-- `Macaw.Host.Config.Literal.read/1` is the same without raising: `{:ok, map}` (`%{}` when the file doesn't exist), or `{:error, faults}`, every parse fault or the one `"cannot read <path>: <reason>"`. The ctl's paths read with it, so a broken file is an answer, never a stack trace (macaw_compose#70).
-- `Macaw.Host.Config.Literal.parse!/2` is `parse/2`, raising `ArgumentError` listing every fault.
+- `Macaw.Host.Config.Literal.read/1` returns `{:ok, map}`, **`%{}` when the file doesn't exist,** or `{:error, faults}`, every parse fault or the one `"cannot read <path>: <reason>"`. The ctl's paths read with it, so a broken file is an answer, never a stack trace (macaw_compose#70).
+- `Macaw.Host.Config.Literal.read!/1` is its `!` twin (00 §6): the map, raising `ArgumentError` with the faults, one per line (a file that can't be read raised `File.Error` before #28).
+- `Macaw.Host.Config.Literal.parse!/2` is `parse/2`'s twin, raising `ArgumentError` listing every fault. A parser message is words whatever shape the parser gives it: `end` alone is `"config.exs:1: unexpected reserved word: end"`, never a crash (found by 00 §6's property).
 - `Macaw.Host.Config.Literal.parse_value/2` parses **one** literal value someone typed (any literal, not only a map), with the same rules; its second argument names it in faults, `"value"` by default.
 
 ```test:literal-missing
@@ -48,7 +48,7 @@ read!/1 of a path that doesn't exist is %{}
 
 ### 1.4 Writing {#host-config-write}
 
-`Macaw.Host.Config.Literal.write!/3` writes a map as the file's literal text:
+`Macaw.Host.Config.Literal.write/3` writes a map as the file's literal text and answers `:ok`, or `{:error, ["cannot write <path>: <reason>"]}` when the directory or the file can't be written; `write!/3` is its `!` twin, raising `ArgumentError` with that fault. It writes:
 - **atomically:** a temporary file beside it (`<path>.tmp`), **made 0600 while still empty,** then written, then renamed over the file. A crash leaves the old file or the new one, never a partial one, and there is no moment the file is readable by others (it may hold a password; macaw wrote first and then set the mode);
 - the parent directory is created if missing;
 - `header`, if given, is written first, each of its lines as a `# ` comment;
@@ -119,10 +119,12 @@ a bad port and an unknown enum name in env, a non-boolean debug, an unknown typo
 
 ## 4. Loading at boot {#host-config-load}
 
-`Macaw.Host.Config.load!/3` reads the file at `:path` and the environment (`:env`, default `System.get_env/0`), resolves with `:env_prefix`, and stores the result under the app:
-- a missing file is an empty map; a file that can't be read raises `File.Error`;
-- a file with faults raises `ArgumentError` listing them; a resolution with faults raises `ArgumentError`, `"invalid configuration:"` and each fault on its own line;
-- the resolved values and the specs are kept in `:persistent_term` under `{Macaw.Host.Config, app}` and read without copying; it returns the resolved map.
+`Macaw.Host.Config.load/3` reads the file at `:path` and the environment (`:env`, default `System.get_env/0`), resolves with `:env_prefix`, and stores the result under the app:
+- a missing file is an empty map; a file that can't be read is `{:error, ["cannot read <path>: <reason>"]}`;
+- a file with faults is `{:error, faults}`, every one of them; a resolution with faults is `{:error, faults}`, every one of them; nothing is stored on an error;
+- the resolved values and the specs are kept in `:persistent_term` under `{Macaw.Host.Config, app}` and read without copying; it returns `{:ok, resolved}`.
+
+`Macaw.Host.Config.load!/3` is its `!` twin, for a host's boot (00 §6, class d): the resolved map, raising `ArgumentError` with `"invalid configuration:"` and each fault on its own line (before #28 a file that can't be read raised `File.Error`, and a file's faults came without the heading).
 
 Then `Macaw.Host.Config.get/2` is a setting's value and `Macaw.Host.Config.source/2` where it came from. Both raise `ArgumentError` for a name the app didn't declare, `"<app> declares no setting <name>"`. `Macaw.Host.Config.keys/1` is the settings' names in declared order.
 

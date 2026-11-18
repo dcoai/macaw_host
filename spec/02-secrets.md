@@ -4,10 +4,12 @@
 
 ## 1. Generated once {#host-secrets-ensure}
 
-`Macaw.Host.Secrets.ensure!/3` returns the secret stored at `<data_dir>/<name>`:
+`Macaw.Host.Secrets.ensure/3` answers `{:ok, secret}` for the secret stored at `<data_dir>/<name>`:
 - **the first time,** when there is no file, it generates `bytes` random bytes (`:crypto.strong_rand_bytes/1`; **64 by default**), encodes them in base64, writes them (§2) and returns them;
 - **after that** it returns the file's content, trimmed, the same secret every time;
-- a file it can't read for any other reason raises `File.Error`.
+- a file it can't read for any other reason is `{:error, "cannot read <path>: <reason>"}`, and one it can't write `{:error, "cannot write <path>: <reason>"}`.
+
+`Macaw.Host.Secrets.ensure!/3` is its `!` twin, for a host's boot (00 §6, class d): the secret, raising `ArgumentError` with the error's words (a file it couldn't read raised `File.Error` before #28).
 
 Two data directories have two different secrets.
 
@@ -31,7 +33,7 @@ a stale <name>.tmp holding "partial" doesn't stop the first generation; a .tmp w
 
 ## 3. Checked on every read {#host-secrets-mode}
 
-**A secret file with any permission for group or others raises** `ArgumentError` on read, naming the file and its mode: `"<path> is readable by group or others (mode 640); it must be 0600"`. A secret that may have leaked is never used.
+**A secret file with any permission for group or others is an error** on read, naming the file and its mode: `ensure/3` answers `{:error, "<path> is readable by group or others (mode 640); it must be 0600"}`, and `ensure!/3` raises `ArgumentError` with it. A secret that may have leaked is never used.
 
 ```test:secrets-mode-check
 after chmod 0640 on a generated secret, ensure!/2 raises ArgumentError matching "k is readable by group or others (mode 640); it must be 0600"
@@ -39,7 +41,7 @@ after chmod 0640 on a generated secret, ensure!/2 raises ArgumentError matching 
 
 ## 4. Restorable {#host-secrets-put}
 
-`Macaw.Host.Secrets.put!/3` writes a known secret (a non-empty string) at `<data_dir>/<name>`, the same way a generated one is written (§2), for a restore from backup; `ensure!` then returns it. It returns `:ok`.
+`Macaw.Host.Secrets.put/3` writes a known secret (a non-empty string) at `<data_dir>/<name>`, the same way a generated one is written (§2), for a restore from backup; `ensure!` then returns it. It returns `:ok`, or `{:error, why}` for a secret that isn't a non-empty string or can't be written; `put!/3` is its `!` twin, raising `ArgumentError` with `why`.
 
 ```test:secrets-put
 put!/3 of "restored-value" then ensure!/2 returns "restored-value", and the file is 0600

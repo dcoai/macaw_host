@@ -85,21 +85,12 @@ defmodule Macaw.Host.Ctl do
   @doc """
   The script for `description` (a `:ctl` keyword list, or a map
   `Macaw.Host.Ctl.Description.new/2` returned) and the source of the app's
-  `Ctl.AppCommands` (nil for none). Raises `ArgumentError` naming the fault
-  when either is invalid.
+  `Ctl.AppCommands` (nil for none): `{:ok, script}`, or `{:error, message}`
+  naming the fault when either is invalid.
   """
-  @spec generate(keyword() | Description.t(), String.t() | nil) :: String.t()
-  def generate(description, app_commands_source) do
-    case build(description, app_commands_source) do
-      {:ok, script} -> script
-      {:error, message} -> raise ArgumentError, message
-    end
-  end
-
-  @doc "As `generate/2`: `{:ok, script}` or `{:error, message}`."
-  @spec build(keyword() | Description.t(), String.t() | nil) ::
+  @spec generate(keyword() | Description.t(), String.t() | nil) ::
           {:ok, String.t()} | {:error, String.t()}
-  def build(description, app_commands_source) do
+  def generate(description, app_commands_source) do
     with {:ok, d} <- describe(description),
          {:ok, source} <- app_commands(app_commands_source) do
       parts = [

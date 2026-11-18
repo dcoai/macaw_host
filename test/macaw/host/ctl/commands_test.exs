@@ -1095,7 +1095,8 @@ defmodule Macaw.Host.Ctl.CommandsTest do
         |> Keyword.put(:data_home, own_home)
 
       generated = Path.join(tmp_dir, "own-ctl")
-      File.write!(generated, Macaw.Host.Ctl.generate(description, nil))
+      {:ok, script} = Macaw.Host.Ctl.generate(description, nil)
+      File.write!(generated, script)
       {out, 0} = System.cmd("sh", ["-c", ~s(elixir "$0" init </dev/null 2>&1), generated])
       assert out =~ "[#{own_home}]"
       assert out =~ "#{generated} now uses #{own_home}"

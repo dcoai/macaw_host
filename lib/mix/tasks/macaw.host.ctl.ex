@@ -31,7 +31,7 @@ defmodule Mix.Tasks.Macaw.Host.Ctl do
 
     with {:ok, description} <- Description.new(project[:ctl], project[:app]),
          {:ok, source} <- app_commands_source(description.app_commands),
-         {:ok, script} <- Ctl.build(description, source) do
+         {:ok, script} <- Ctl.generate(description, source) do
       if check?, do: check(description.output, script), else: write(description.output, script)
     else
       {:error, message} -> Mix.raise(message)

@@ -34,7 +34,10 @@ defmodule CtlFixture do
 
   def app_commands, do: File.read!(Path.expand("fixtures/ctl/app_commands.ex", __DIR__))
 
-  def script, do: Macaw.Host.Ctl.generate(description(), app_commands())
+  def script do
+    {:ok, script} = Macaw.Host.Ctl.generate(description(), app_commands())
+    script
+  end
 
   def path, do: Path.expand("../tmp/ctl/sample-ctl", __DIR__)
 end

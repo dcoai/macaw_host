@@ -76,3 +76,25 @@ every Module.fun/arity named in a moduledoc or a function's doc of the macaw_hos
 ```test:host-vendored-checks
 this library's copies are the ones its manifest names and the manifest lists every family script; --vendor writes copies and a manifest both checks pass; an edited copy, a missing one and an empty manifest fail in CI; at a release a reference that moved on, gained a script or dropped one fails, and an absent reference fails
 ```
+
+## 6. Errors are values {#host-errors}
+
+**A failure is a value** (#28, dco-tek/macaw/macaw#243). A caller decides what a failure means, and a host never crashes because a document, a setting or a source was wrong:
+- every public function that can fail on its input (a configuration file, a setting, the ctl's arguments, a secret's file, a `:ctl` description, an app's commands) answers `{:ok, value}`, `:ok` or `{:error, faults}`;
+- a function raises only as the **`!` twin** of a value-answering function of the same name and arity, raising `ArgumentError` with its twin's words exactly where the twin answers an error. They are kept where a caller wants the raise by name: `Macaw.Host.Config.load!/3` and `Macaw.Host.Secrets.ensure!/3`, which a host calls at boot (a boot-time configuration, class d), and `Macaw.Host.Config.Literal.read!/1`, `parse!/2` and `write!/3`, `Macaw.Host.Secrets.put!/3` and `Macaw.Host.Ctl.Description.new!/2`, beside their value forms. `Macaw.Host.Ctl.generate/2` answers a value and has no twin;
+- nothing raises, throws or exits on input a document, a viewer or a source controls, an implicit raise included (`Map.fetch!/2`, a failed match, a parser message of an unexpected shape);
+- **the exceptions are listed, each with its class and reason,** in `ci/raises_allowlist.exs`: the `!` twins (`:bang`); the Mix task's `Mix.raise/1`, how a command-line task fails, its logic beneath answering values (`:mix_task`); and the raises no input can reach (`:invariant`): `Macaw.Host.Config.get/2` and `source/2` of a name the app's own code didn't declare, and `Macaw.Host.Health.report/3`'s `extra` setting `:healthy` or `:checks` and `to_wire/1` of a map that isn't a report, which only the app's own code can pass. Nothing is caught with `try`/`rescue`: a health check that raises is isolated by its process ([04 §2](04-health.md#host-health-isolation)).
+
+**The guard:** CI's `raises` job runs the family's `ci/raises.exs` (vendored, §5), which reads `lib/**/*.ex` and fails on a `raise`, `throw`, `exit`, `:erlang.error` or `Mix.raise` outside the allowlist, on an entry whose class doesn't hold (a `:bang` with no value twin, a `:mix_task` outside `Mix.Tasks`), and on an entry that matches no raise. It sees explicit calls only: implicit raises are the property's job.
+
+```test:host-errors-guard
+lib/ passes ci/raises.exs against ci/raises_allowlist.exs; a planted raise outside the list and an entry naming a function that no longer raises each fail, named
+```
+
+```test:host-errors-twins
+Config.load/3, Literal.read/1, parse/2 and write/3, Secrets.ensure/3 and put/3, and Description.new/2 answer {:error, faults} (a broken or unreadable file, a bad environment, an unwritable directory, a 0640 secret, an empty secret, a missing :port) where load!/3, read!/1, parse!/2, write!/3, ensure!/3, put!/3 and new!/2 raise ArgumentError with those words, and answer the value where the twin returns it; generate/2 answers {:error, ":ctl is missing :port"}; config set and Config.delete!/3 over a directory that can't be written answer "cannot write …"
+```
+
+```test:host-errors-properties
+property: over generated malformed text, argv, file maps, environments and :ctl descriptions, Literal.parse/2, parse_value/2 and read/1, Config.load/3 and resolve/4, Release.config_command/5, Description.new/2 and Ctl.app_commands/1 each answer a value and never raise; it passes over 40 seeds
+```

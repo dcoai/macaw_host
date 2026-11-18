@@ -12,11 +12,17 @@ defmodule Macaw.Host.CtlTest do
 
   @script CtlFixture.script()
 
+  # The script generate/2 answers for a description the test knows is valid.
+  defp generated(description, source) do
+    {:ok, script} = Ctl.generate(description, source)
+    script
+  end
+
   describe "the generated script" do
     @tag verifies: "gen-deterministic"
     test "parses, and is the same every time" do
       assert {:__block__, _, _} = Code.string_to_quoted!(@script)
-      assert Ctl.generate(CtlFixture.description(), CtlFixture.app_commands()) == @script
+      assert Ctl.generate(CtlFixture.description(), CtlFixture.app_commands()) == {:ok, @script}
     end
 
     @tag verifies: "gen-guard-first"
@@ -62,7 +68,7 @@ defmodule Macaw.Host.CtlTest do
 
     @tag verifies: "gen-no-app-commands"
     test "with no app commands of its own" do
-      script = Ctl.generate(CtlFixture.description(), nil)
+      {:ok, script} = Ctl.generate(CtlFixture.description(), nil)
       assert {:__block__, _, expressions} = Code.string_to_quoted!(script)
 
       # Its Ctl.AppCommands, compiled under a name of its own: the sample
@@ -91,7 +97,7 @@ defmodule Macaw.Host.CtlTest do
         closed,
         CtlFixture.description()
         |> Keyword.put(:host_network, false)
-        |> Ctl.generate(CtlFixture.app_commands())
+        |> generated(CtlFixture.app_commands())
         |> Elixir.Ctl.Script.put_data_dir(home)
       )
 
@@ -124,7 +130,7 @@ defmodule Macaw.Host.CtlTest do
          %{tmp_dir: dir} do
       description = Keyword.drop(CtlFixture.description(), [:settings, :seeds, :migrate_keys])
       path = Path.join(dir, "bare-ctl")
-      File.write!(path, Ctl.generate(description, nil))
+      File.write!(path, generated(description, nil))
 
       {out, status} = System.cmd("elixir", [path, "help"], stderr_to_stdout: true)
 
@@ -224,7 +230,7 @@ defmodule Macaw.Host.CtlTest do
       assert {:ok, %{update_note: nil}} =
                Description.new(Keyword.delete(CtlFixture.description(), :update_note))
 
-      assert Ctl.generate(Keyword.delete(CtlFixture.description(), :update_note), nil) =~
+      assert generated(Keyword.delete(CtlFixture.description(), :update_note), nil) =~
                "  def update_note, do: nil\n"
 
       # The sample script carries its note as data.
@@ -242,7 +248,7 @@ defmodule Macaw.Host.CtlTest do
         open,
         CtlFixture.description()
         |> Keyword.put(:bind, "0.0.0.0")
-        |> Ctl.generate(CtlFixture.app_commands())
+        |> generated(CtlFixture.app_commands())
         |> Elixir.Ctl.Script.put_data_dir(home)
       )
 
@@ -274,11 +280,10 @@ defmodule Macaw.Host.CtlTest do
                ~w(PORT NETWORK BIND IMAGE TAG NAME DOCKER_RUN_ARGS)
     end
 
-    @tag verifies: "gen-generate-raises"
-    test "generate/2 raises naming the fault" do
-      assert_raise ArgumentError, ":ctl is missing :port", fn ->
-        Ctl.generate(Keyword.delete(CtlFixture.description(), :port), nil)
-      end
+    @tag verifies: "gen-generate-fault"
+    test "generate/2 answers the fault, naming it" do
+      assert Ctl.generate(Keyword.delete(CtlFixture.description(), :port), nil) ==
+               {:error, ":ctl is missing :port"}
     end
   end
 
@@ -367,9 +372,8 @@ defmodule Macaw.Host.CtlTest do
       assert {:error, "Ctl.AppCommands.status_lines/1 is now status_lines/2 (env, report)"} =
                Ctl.app_commands(old)
 
-      assert_raise ArgumentError,
-                   "Ctl.AppCommands.status_lines/1 is now status_lines/2 (env, report)",
-                   fn -> Ctl.generate(CtlFixture.description(), old) end
+      assert Ctl.generate(CtlFixture.description(), old) ==
+               {:error, "Ctl.AppCommands.status_lines/1 is now status_lines/2 (env, report)"}
 
       assert {:ok, _} = Ctl.app_commands(CtlFixture.app_commands())
     end
@@ -461,17 +465,17 @@ defmodule Macaw.Host.CtlTest do
     end
 
     @tag verifies: "host-gen-generate"
-    test "build/2 answers the script or the fault; the script is formatted, in module order, ending in a newline" do
+    test "generate/2 answers the script or the fault; the script is formatted, in module order, ending in a newline" do
       {:ok, checked} = Description.new(CtlFixture.description())
 
-      assert {:ok, @script} = Ctl.build(checked, CtlFixture.app_commands())
-      assert {:ok, @script} = Ctl.build(CtlFixture.description(), CtlFixture.app_commands())
+      assert {:ok, @script} = Ctl.generate(checked, CtlFixture.app_commands())
+      assert {:ok, @script} = Ctl.generate(CtlFixture.description(), CtlFixture.app_commands())
 
       assert {:error, "the app commands file may define only Ctl.AppCommands, not Other.Thing"} =
-               Ctl.build(CtlFixture.description(), "defmodule Other.Thing do\nend\n")
+               Ctl.generate(CtlFixture.description(), "defmodule Other.Thing do\nend\n")
 
       assert {:error, ":ctl is missing :port"} =
-               Ctl.build(Keyword.delete(CtlFixture.description(), :port), nil)
+               Ctl.generate(Keyword.delete(CtlFixture.description(), :port), nil)
 
       assert String.ends_with?(@script, "\n")
       refute String.ends_with?(@script, "\n\n")
@@ -670,8 +674,8 @@ defmodule Macaw.Host.CtlTest do
       assert image_help =~ "The image, its tag"
       assert run_help =~ "Extra arguments for `docker run`"
 
-      # A checked map goes to build/2 as it is: its otp_app is not re-derived.
-      assert {:ok, script} = Ctl.build(d, nil)
+      # A checked map goes to generate/2 as it is: its otp_app is not re-derived.
+      assert {:ok, script} = Ctl.generate(d, nil)
       assert script =~ ~s|def release_bin, do: "/app/bin/sample_web"|
     end
 
@@ -695,7 +699,7 @@ defmodule Macaw.Host.CtlTest do
       File.mkdir_p!(home)
 
       script =
-        CtlFixture.description() |> Ctl.generate(source) |> Elixir.Ctl.Script.put_data_dir(home)
+        CtlFixture.description() |> generated(source) |> Elixir.Ctl.Script.put_data_dir(home)
 
       File.write!(path, script)
 

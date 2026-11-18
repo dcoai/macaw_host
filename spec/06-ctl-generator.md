@@ -25,8 +25,7 @@ in a project without :ctl, the task fails matching "mix.exs has no :ctl key"
 
 ## 2. Generating {#host-gen-generate}
 
-- `Macaw.Host.Ctl.build/2` takes the description (a `:ctl` keyword list, or the map `Macaw.Host.Ctl.Description.new/2` returned) and the source of the app's commands (`nil` for none), checks both, and returns `{:ok, script}` or `{:error, message}`. The script is the generic modules and the app's source, in order, formatted with `Code.format_string!/1`, ending in a newline.
-- `Macaw.Host.Ctl.generate/2` is `build/2`, raising `ArgumentError` with the message.
+- `Macaw.Host.Ctl.generate/2` takes the description (a `:ctl` keyword list, or the map `Macaw.Host.Ctl.Description.new/2` returned) and the source of the app's commands (`nil` for none), checks both, and returns `{:ok, script}` or `{:error, message}`, never raising (00 §6). The script is the generic modules and the app's source, in order, formatted with `Code.format_string!/1`, ending in a newline. (Before #28 it raised, and `build/2` answered the value; `build/2` is gone.)
 - **Generation is deterministic:** the same inputs give the same bytes, which is what makes `--check` possible.
 - **The script parses** as Elixir, compiles **without a warning** (a host would see it on every run), and holds **no `try`, `catch` or `rescue`.**
 - With no app commands, the script carries a `Ctl.AppCommands` whose `commands/0` is `[]` and whose `run/3` answers `{:error, "unknown command: <name>"}`.
@@ -162,10 +161,10 @@ new/2 of the sample description without settings, with otp_app :sample_web: titl
 the generated script carries the description: Ctl.App.prefix/0 "SAMPLE", ids/0 {2060, 2060}, release_bin/0 "/app/bin/sample"
 ```
 
-`Macaw.Host.Ctl.generate/2` and `build/2` take a map that already holds `:script` and `:ids` as checked, and check anything else with `new/2`; `generate/2` raises naming the fault (`":ctl is missing :port"`).
+`Macaw.Host.Ctl.generate/2` takes a map that already holds `:script` and `:ids` as checked, and checks anything else with `new/2`; it answers the fault as `{:error, message}` (`":ctl is missing :port"`).
 
-```test:gen-generate-raises
-generate/2 of the sample description without :port raises ArgumentError with exactly ":ctl is missing :port"
+```test:gen-generate-fault
+generate/2 of the sample description without :port answers exactly {:error, ":ctl is missing :port"}
 ```
 
 ## 4. The Ctl.AppCommands contract {#host-gen-app-commands}
@@ -216,7 +215,7 @@ the sample commands plus a defmodule Ctl.Home give "may define only Ctl.AppComma
 ```
 
 ```test:gen-app-commands-status-lines
-the sample commands with status_lines(env) in place of status_lines(env, report) give exactly "Ctl.AppCommands.status_lines/1 is now status_lines/2 (env, report)" from app_commands/1, and generate/2 raises ArgumentError with that message; the sample commands as they are are accepted
+the sample commands with status_lines(env) in place of status_lines(env, report) give exactly "Ctl.AppCommands.status_lines/1 is now status_lines/2 (env, report)" from app_commands/1, and generate/2 answers {:error, that message}; the sample commands as they are are accepted
 ```
 
 ```test:gen-app-commands-own-functions

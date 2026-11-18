@@ -11,13 +11,15 @@ defmodule Macaw.Host.Config.Literal do
   the atom table and can't silently become a new setting.
   """
 
-  @doc "The map in `path`, or `%{}` when the file doesn't exist. Raises on any fault."
+  @doc """
+  `read/1`'s `!` twin: the map in `path` (`%{}` when the file doesn't
+  exist), raising `ArgumentError` with `read/1`'s faults, one per line.
+  """
   @spec read!(Path.t()) :: map()
   def read!(path) do
-    case File.read(path) do
-      {:ok, text} -> parse!(text, path)
-      {:error, :enoent} -> %{}
-      {:error, reason} -> raise File.Error, reason: reason, action: "read", path: path
+    case read(path) do
+      {:ok, map} -> map
+      {:error, faults} -> raise ArgumentError, Enum.join(faults, "\n")
     end
   end
 
@@ -35,7 +37,7 @@ defmodule Macaw.Host.Config.Literal do
     end
   end
 
-  @doc "Parses a config file's text to a map; raises `ArgumentError` listing every fault."
+  @doc "`parse/2`'s `!` twin: the map, raising `ArgumentError` listing every fault."
   @spec parse!(String.t(), Path.t()) :: map()
   def parse!(text, path \\ "config.exs") do
     case parse(text, path) do
@@ -67,10 +69,12 @@ defmodule Macaw.Host.Config.Literal do
   @doc """
   Writes a map as the file's literal text, atomically (a temporary file,
   mode 0600, then a rename), so a crash leaves the old file or the new one,
-  never a partial one. `header` is a comment block for the top.
+  never a partial one. `header` is a comment block for the top. `:ok`, or
+  `{:error, faults}`, the one `"cannot write <path>: <reason>"`, when the
+  directory or the file can't be written.
   """
-  @spec write!(Path.t(), map(), String.t()) :: :ok
-  def write!(path, map, header \\ "") when is_map(map) do
+  @spec write(Path.t(), map(), String.t()) :: :ok | {:error, [String.t()]}
+  def write(path, map, header \\ "") when is_map(map) do
     body =
       map
       |> Enum.sort()
@@ -83,14 +87,28 @@ defmodule Macaw.Host.Config.Literal do
     comments = header |> String.split("\n", trim: true) |> Enum.map_join(&"# #{&1}\n")
     text = comments <> "%{\n" <> body <> "\n}\n"
 
-    File.mkdir_p!(Path.dirname(path))
     tmp = path <> ".tmp"
+
     # Made 0600 while still empty: the file may hold a password, and there
     # is then no moment when it is readable by others.
-    File.write!(tmp, "")
-    File.chmod!(tmp, 0o600)
-    File.write!(tmp, text)
-    File.rename!(tmp, path)
+    with :ok <- File.mkdir_p(Path.dirname(path)),
+         :ok <- File.write(tmp, ""),
+         :ok <- File.chmod(tmp, 0o600),
+         :ok <- File.write(tmp, text),
+         :ok <- File.rename(tmp, path) do
+      :ok
+    else
+      {:error, reason} -> {:error, ["cannot write #{path}: #{:file.format_error(reason)}"]}
+    end
+  end
+
+  @doc "`write/3`'s `!` twin: `:ok`, raising `ArgumentError` with its fault."
+  @spec write!(Path.t(), map(), String.t()) :: :ok
+  def write!(path, map, header \\ "") when is_map(map) do
+    case write(path, map, header) do
+      :ok -> :ok
+      {:error, faults} -> raise ArgumentError, Enum.join(faults, "\n")
+    end
   end
 
   defp quoted(text, label) do
@@ -99,9 +117,14 @@ defmodule Macaw.Host.Config.Literal do
         {:ok, ast}
 
       {:error, {meta, message, token}} ->
-        {:error, ["#{label}:#{meta[:line]}: #{message}#{token}"]}
+        {:error, ["#{label}:#{meta[:line]}: #{message(message)}#{token}"]}
     end
   end
+
+  # The parser's message is text, or `{prefix, suffix}` around the token
+  # (`end` alone: "unexpected reserved word: "), never to be interpolated as is.
+  defp message({prefix, suffix}), do: prefix <> suffix
+  defp message(message), do: message
 
   # Walks the AST, collecting every fault; values are built only when none.
   defp literal(ast, label) do

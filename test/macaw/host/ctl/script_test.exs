@@ -415,6 +415,7 @@ defmodule Macaw.Host.Ctl.ScriptTest do
       {argv, [env: []]} = Ctl.Docker.migrate_args(env, "/old/data", nil)
       refute "SECRET_KEY_BASE" in argv
 
+      assert Ctl.Docker.inspect_args("sample") == ["container", "inspect", "sample"]
       assert Ctl.Docker.stop_args("sample") == ["stop", "-t", "30", "sample"]
 
       assert Ctl.Docker.rpc_args("sample", "X.y()") == [

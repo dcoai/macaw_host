@@ -879,7 +879,25 @@ defmodule Ctl.Commands do
   defp print_container({:ok, record}) do
     IO.puts("image:    #{get_in(record, ["Config", "Image"])}")
     IO.puts("started:  #{get_in(record, ["State", "StartedAt"])}")
+    Enum.each(start_error(record), &IO.puts/1)
   end
+
+  # Why docker could not start a container that isn't running: its own
+  # State.Error, which a restart policy never retries (a port it could not
+  # publish), and for an address the host didn't have yet, what to do.
+  defp start_error(%{"State" => %{"Running" => true}}), do: []
+
+  defp start_error(%{"State" => %{"Error" => error}}) when is_binary(error) and error != "" do
+    ["error:    " <> error] ++
+      if String.contains?(error, "cannot assign requested address"),
+        do: [
+          "          that address did not exist when docker started this container, and docker " <>
+            "does not retry; ./#{@script} start, and see that docker starts after the host has the address"
+        ],
+        else: []
+  end
+
+  defp start_error(_record), do: []
 
   # The report is the last JSON object the rpc prints; anything before it
   # (a warning from the node) is not the answer. nil when there is none.

@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- `<app>-ctl status` shows why docker couldn't start a container that isn't running: docker's `State.Error`, as `error:` right after `started:`, and for `cannot assign requested address` (a `BIND` address the host didn't have yet when docker started it, which a restart policy never retries) a line saying so and what to do. A running container, or one with no error, prints as before. `Ctl.Docker.inspect_args/1` builds the inspect argv. Regenerate the script (`mix macaw.host.ctl`) to get it (spec 07 §6, 08 §8; #30, collpa#253).
 - `mix hex.publish` first runs the family's drift check, `elixir ci/vendored.exs --reference`, so a vendored CI script edited here, missing or behind claude-tools' `macaw_ci/` stops a release, naming the file; CI's `vendored` job checks every copy against `ci/vendored_manifest.exs`. `ci/rules.exs` is re-vendored to the family's current copy (with its test-file module-order rule), and `ci/raises.exs` is vendored (spec/00 §5, #29).
 - CI runs the family's dependency advisories guard (`ci/advisories.exs`, with a reasoned allowlist that defaults empty), so a locked package with a security advisory, or a retired one, fails the pipeline (#24, macaw#214).
 

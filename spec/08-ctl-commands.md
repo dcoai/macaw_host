@@ -235,7 +235,8 @@ the sample's note is the last line after this script recreates the container, an
 ## 8. status {#host-cmd-status}
 
 `./<app>-ctl status` reports what is running (`Ctl.Commands.status/2`): the data directory, docker answering, then
-- `state:` running, docker's own status, stopped, or not created; for a container, its `image:` and `started:`;
+- `state:` running, docker's own status, stopped, or not created; for a container, its `image:` and `started:` (`Ctl.Docker.inspect_args/1`'s record, [07 §6](07-ctl-script.md#host-script-docker));
+- **for a container that isn't running, why docker couldn't start it** (#30): when its `State.Error` is non-empty, `error:` and docker's own text, right after `started:`. A restart policy covers a process that exits, never a port docker could not publish, so a container that failed that way stays down with only its state to show. When the text has `cannot assign requested address` (a `BIND` naming an address the host didn't have yet when docker started it, as at boot before DHCP), a second line, indented under the first, says so: `that address did not exist when docker started this container, and docker does not retry; ./<app>-ctl start, and see that docker starts after the host has the address`. A running container, or an empty `State.Error`, prints no `error:` line, and the output is otherwise unchanged. The record is the one `state:` read: no other docker call;
 - `wanted:` IMAGE:TAG, `(present locally)` or `(not pulled)`;
 - **`published:` where the port is published, and who reaches it,** read from the settings the run uses (`Ctl.Env.published/1` and `reach/1`, [07 §5.1](07-ctl-script.md#host-script-env-load)): `published: 127.0.0.1:4000 (this host only)` for a loopback BIND, `0.0.0.0:4000 (every interface)`, any other address `(that address)`; with NETWORK `host`, `published: the host's own network, port 4000`. It is printed whether or not the container runs: who can reach the app is the one thing an operator must not have to infer from the argv;
 - `home:`, `settings:` (`(none yet — defaults)` when there is no `<app>.conf`), and `data:`, then the app's own host lines (`Ctl.AppCommands.status_lines/2`, when it defines one, [06 §4](06-ctl-generator.md#host-gen-app-commands)). **The app's report is asked before these lines are printed** and handed to them (`nil` when the container isn't running or the app didn't answer), so a line can read it; the printed order is unchanged;
@@ -245,6 +246,10 @@ the sample's note is the last line after this script recreates the container, an
 
 ```test:cmd-status
 with a running container whose rpc prints "a warning" and then {"healthy":true,"version":"1.2.0","checks":{"database":"ok"}}: the last call is exec sample /app/bin/sample rpc Sample.Release.status(), and the output has "state:    running", "home:     <home>", "health:   healthy", "version:  1.2.0" and "checks:" with "  database:" "ok"
+```
+
+```test:cmd-status-error
+with an exited container whose State.Error is "driver failed programming external connectivity on endpoint sample: Error starting userland proxy: listen tcp4 10.64.9.18:4000: bind: cannot assign requested address", status's docker calls are exactly info, container inspect sample and image inspect <ref>, and "error:    " and that text is the line right after "started:", followed by the line naming the address and ./sample-ctl start; another error prints its error: line alone; a running container, or an empty State.Error, prints no error: line
 ```
 
 ```test:cmd-status-published

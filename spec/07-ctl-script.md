@@ -173,6 +173,7 @@ What `init` seeds and `init --migrate` defaults to:
 | `Ctl.Docker.release_args/4` | `eval_args` of `<Release>.<function>()` with `<PREFIX>_CTL_ARGS` (the args as JSON) and `<PREFIX>_CTL_PASSWORD` |
 | `Ctl.Docker.config_args/2` | `release_args` of `config` |
 | `Ctl.Docker.migrate_args/3` | `run --rm --user 0:0 --entrypoint sh -v <old data>:/old:ro -v <volume>`, `-e SECRET_KEY_BASE` if one is carried, `IMAGE:TAG -c <copy script>` ([08 §2](08-ctl-commands.md#host-cmd-migrate)) |
+| `Ctl.Docker.inspect_args/1` | `container inspect NAME`: the container's record, its `State` (docker's `State.Error` included) and image |
 | `Ctl.Docker.stop_args/1` | `stop -t <stop_timeout> NAME` |
 | `Ctl.Docker.rpc_args/2` | `exec NAME <release_bin> rpc EXPRESSION` |
 | `Ctl.Docker.status_args/1` | `rpc_args` of `<Release>.status()` |
@@ -183,7 +184,7 @@ What `init` seeds and `init --migrate` defaults to:
 - **The ulimit is always set:** docker's own unbounded open-file limit reaches the container as about a billion, and the BEAM sizes its port table from it, reserving gigabytes at boot.
 - **`eval_args/3`** runs a throwaway container of the image as the container user with the data volume mounted, so it works whether the app runs or not. A variable whose value is `nil` is left out.
 - **An `rpc` runs in the app's own node,** which doesn't see this command's environment: nothing secret is passed that way.
-- Queries: `ensure_available/0` (`docker info`: `:ok`; on 127 `"docker is not installed or not on PATH"`; otherwise `"cannot talk to the docker daemon — is it running, and are you in the docker group?"`), `have_image?/1`, `image_id/1` (or `nil`), `inspect_container/1` (the record, or `:none`), `container_exists?/1`, `container_running?/1`, `pull/2` (streamed; on failure `"could not pull <ref> — is 'docker login <registry>' done on this host?"`, the registry being the image's first path part), `remove_container/1` (`rm -f NAME`), `last_words/1` (`logs --tail 30 NAME`), `extract_ctl/1` (`run --rm IMAGE:TAG bin/ctl`, its stdout only, or `nil`).
+- Queries: `ensure_available/0` (`docker info`: `:ok`; on 127 `"docker is not installed or not on PATH"`; otherwise `"cannot talk to the docker daemon — is it running, and are you in the docker group?"`), `have_image?/1`, `image_id/1` (or `nil`), `inspect_container/1` (`inspect_args/1`'s record, or `:none`), `container_exists?/1`, `container_running?/1`, `pull/2` (streamed; on failure `"could not pull <ref> — is 'docker login <registry>' done on this host?"`, the registry being the image's first path part), `remove_container/1` (`rm -f NAME`), `last_words/1` (`logs --tail 30 NAME`), `extract_ctl/1` (`run --rm IMAGE:TAG bin/ctl`, its stdout only, or `nil`).
 
 ```test:script-docker-start
 start on bridge runs exactly: run -d --name sample --ulimit nofile=65536:65536 --network bridge -p 127.0.0.1:4000:4000 -v <data>:/data -p 4001:4001 --restart unless-stopped registry.example/acme/sample:latest

@@ -201,6 +201,79 @@ defmodule Macaw.Host.Ctl.CommandsTest do
     assert out =~ ~r/checks:\n  database:\s+ok/
   end
 
+  @tag verifies: "cmd-status-error"
+  test "status shows docker's start error for a container that isn't running, and nothing else for one that is",
+       %{script: script} do
+    bind_error =
+      "driver failed programming external connectivity on endpoint sample: " <>
+        "Error starting userland proxy: listen tcp4 10.64.9.18:4000: bind: cannot assign requested address"
+
+    inspected = fn state ->
+      {["docker", "container", "inspect", "sample"],
+       {JSON.encode!([%{"State" => state, "Config" => %{"Image" => @ref}}]), 0}}
+    end
+
+    never_started = %{"Running" => false, "StartedAt" => "0001-01-01T00:00:00Z"}
+
+    Recorder.install([
+      @daemon_up,
+      inspected.(Map.merge(never_started, %{"Status" => "created", "Error" => bind_error})),
+      @image_present
+    ])
+
+    assert {:ok, out} = run(script, ["status"])
+
+    assert Recorder.docker_calls() == [
+             ["info"],
+             ["container", "inspect", "sample"],
+             ["image", "inspect", @ref]
+           ]
+
+    assert Enum.take(String.split(out, "\n"), 6) == [
+             "state:    created",
+             "image:    #{@ref}",
+             "started:  0001-01-01T00:00:00Z",
+             "error:    " <> bind_error,
+             "          that address did not exist when docker started this container, and " <>
+               "docker does not retry; ./sample-ctl start, and see that docker starts after the host has the address",
+             "wanted:   #{@ref} (present locally)"
+           ]
+
+    other = "OCI runtime create failed: no such file"
+
+    Recorder.install([
+      @daemon_up,
+      inspected.(Map.merge(never_started, %{"Status" => "exited", "Error" => other})),
+      @image_present
+    ])
+
+    assert {:ok, out} = run(script, ["status"])
+
+    assert Enum.take(String.split(out, "\n"), 5) == [
+             "state:    exited",
+             "image:    #{@ref}",
+             "started:  0001-01-01T00:00:00Z",
+             "error:    " <> other,
+             "wanted:   #{@ref} (present locally)"
+           ]
+
+    for state <- [
+          Map.merge(never_started, %{"Status" => "exited", "Error" => ""}),
+          %{"Running" => true, "StartedAt" => "2026-10-26T10:00:00Z", "Error" => bind_error}
+        ] do
+      Recorder.install([
+        @daemon_up,
+        inspected.(state),
+        @image_present,
+        {["docker", "exec"], {"", 1}}
+      ])
+
+      assert {:ok, out} = run(script, ["status"])
+      refute out =~ "error:"
+      assert [_state, _image, "started:  " <> _, "wanted:   " <> _ | _] = String.split(out, "\n")
+    end
+  end
+
   @tag verifies: "cmd-status-app-lines"
   test "status prints the app's own host lines, and a list of maps one element a line",
        %{script: script} do

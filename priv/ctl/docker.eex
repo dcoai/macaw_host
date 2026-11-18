@@ -39,9 +39,12 @@ defmodule Ctl.Docker do
     end
   end
 
+  @doc "Reads the container's record: its state (docker's `State.Error` included) and image."
+  def inspect_args(name), do: ["container", "inspect", name]
+
   @doc "The container's inspect record as a map, or `:none`."
   def inspect_container(name) do
-    with {out, 0} <- run(["container", "inspect", name], stderr_to_stdout: true),
+    with {out, 0} <- run(inspect_args(name), stderr_to_stdout: true),
          {:ok, [record | _]} <- JSON.decode(out) do
       {:ok, record}
     else

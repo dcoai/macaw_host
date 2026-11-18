@@ -86,6 +86,42 @@ defmodule Macaw.Host.ConfigTest do
         assert Literal.read!(path) == map
       end
     end
+
+    # The property's shrunk failure (#42): a string ending in U+11A84, a
+    # Grapheme_Cluster_Break=Prepend codepoint, written raw, never closed.
+    @tag verifies: "literal-round-trip"
+    test "a string ending in a Prepend character reads back", %{tmp_dir: dir} do
+      path = Path.join(dir, "prepend.exs")
+      map = %{a: ["\u{11A84}"]}
+      Literal.write!(path, map)
+      assert Literal.read!(path) == map
+      # Only ASCII inside the quotes, so no grapheme rule can join a quote.
+      assert File.read!(path) == "%{\n  :a => [\"\\u{11A84}\"]\n}\n"
+    end
+
+    # Every Prepend codepoint of Unicode 17 (GraphemeBreakProperty.txt), at
+    # the end of a string, of a map key and of an atom, so the gap can't
+    # hide behind a one-in-130 chance of the property above.
+    @prepend Enum.concat([
+               0x0600..0x0605,
+               [0x06DD, 0x070F, 0x0890, 0x0891, 0x08E2, 0x0D4E, 0x110BD, 0x110CD],
+               [0x111C2, 0x111C3, 0x113D1, 0x1193F, 0x11941],
+               0x11A84..0x11A89,
+               [0x11D46, 0x11F02]
+             ])
+
+    @tag verifies: "literal-round-trip"
+    property "a string or atom ending in any Prepend character reads back", %{tmp_dir: dir} do
+      check all(prefix <- string(:printable, max_length: 4)) do
+        for c <- @prepend do
+          tail = prefix <> <<c::utf8>>
+          path = Path.join(dir, "prepend_all.exs")
+          map = %{a: tail, b: [tail, {tail}], c: %{tail => String.to_atom(tail)}}
+          Literal.write!(path, map)
+          assert Literal.read!(path) == map
+        end
+      end
+    end
   end
 
   defp literal do

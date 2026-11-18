@@ -78,11 +78,7 @@ defmodule Macaw.Host.Config.Literal do
     body =
       map
       |> Enum.sort()
-      |> Enum.map_join(",\n", fn {key, value} ->
-        # Never truncated, and lists never printed as ~c sigils (a call):
-        # either would not read back.
-        "  #{inspect(key)} => #{inspect(value, limit: :infinity, printable_limit: :infinity, charlists: :as_lists)}"
-      end)
+      |> Enum.map_join(",\n", fn {key, value} -> "  #{encode(key)} => #{encode(value)}" end)
 
     comments = header |> String.split("\n", trim: true) |> Enum.map_join(&"# #{&1}\n")
     text = comments <> "%{\n" <> body <> "\n}\n"
@@ -110,6 +106,48 @@ defmodule Macaw.Host.Config.Literal do
       {:error, faults} -> raise ArgumentError, Enum.join(faults, "\n")
     end
   end
+
+  # The literal text of a value, which reads back as the same value whatever
+  # the tokenizer's grapheme rules. `inspect/2` is not enough: it leaves
+  # non-ASCII codepoints raw, and Elixir's tokenizer can't close a string or
+  # quoted atom whose last codepoint is Grapheme_Cluster_Break=Prepend
+  # (U+0600, U+11A84, ...): the prepend joins the closing quote into one
+  # grapheme, and the file no longer parses (#42). So every string, and
+  # every atom that isn't plain ASCII, is written with only ASCII inside its
+  # quotes, each other codepoint as `\u{...}`. Lists are written element by
+  # element (never as a ~c sigil, a call), and nothing is ever truncated.
+  defp encode(value) when is_map(value) do
+    "%{" <>
+      Enum.map_join(Enum.sort(value), ", ", fn {k, v} -> "#{encode(k)} => #{encode(v)}" end) <>
+      "}"
+  end
+
+  defp encode(value) when is_list(value), do: "[" <> Enum.map_join(value, ", ", &encode/1) <> "]"
+
+  defp encode(value) when is_tuple(value),
+    do: "{" <> Enum.map_join(Tuple.to_list(value), ", ", &encode/1) <> "}"
+
+  defp encode(value) when is_binary(value) do
+    if String.valid?(value), do: ~s("#{escape(value)}"), else: inspect(value, limit: :infinity)
+  end
+
+  defp encode(value) when is_atom(value) do
+    text = inspect(value)
+    if ascii?(text), do: text, else: ~s(:"#{escape(Atom.to_string(value))}")
+  end
+
+  defp encode(value), do: inspect(value, limit: :infinity)
+
+  defp ascii?(text), do: text |> :binary.bin_to_list() |> Enum.all?(&(&1 < 0x80))
+
+  defp escape(string), do: for(<<c::utf8 <- string>>, into: "", do: escape_codepoint(c))
+
+  defp escape_codepoint(?"), do: ~S(\")
+  defp escape_codepoint(?\\), do: ~S(\\)
+  # `#{` would interpolate; `\#` is always a plain `#`.
+  defp escape_codepoint(?#), do: ~S(\#)
+  defp escape_codepoint(c) when c in 0x20..0x7E, do: <<c>>
+  defp escape_codepoint(c), do: "\\u{" <> Integer.to_string(c, 16) <> "}"
 
   defp quoted(text, label) do
     case Code.string_to_quoted(text, existing_atoms_only: true, columns: false) do

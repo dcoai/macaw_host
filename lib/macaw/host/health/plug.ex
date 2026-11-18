@@ -5,10 +5,13 @@ if Code.ensure_loaded?(Plug) do
     The JSON is the report's wire form (`Macaw.Host.Health.to_wire/1`): each
     check's result worded as text here, at the edge.
 
-        get "/healthz", Macaw.Host.Health.Plug, report: {MyApp.Health, :report, []}
+        get "/healthz", Macaw.Host.Health.Plug,
+          report: {Macaw.Host.Health.Server, :report, [MyApp.Health]}
 
-    or as a plug in an endpoint, answering only its `:path` (default
-    `/healthz`) and passing every other request on.
+    with `MyApp.Health` the host's health process (`Macaw.Host.Health.Server`),
+    so a probe is answered a recent report rather than running the checks.
+    It also works as a plug in an endpoint, answering only its `:path`
+    (default `/healthz`) and passing every other request on.
     """
 
     @behaviour Plug

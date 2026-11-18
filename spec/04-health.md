@@ -97,3 +97,33 @@ a report of a writable directory, a {:warn, "1 untrusted peer"} and an {:error, 
 ```test:health-plug
 GET /healthz with a healthy report is 200, halted, body {"healthy":true,"checks":{}}; with an unhealthy one 503; GET / passes on, not halted
 ```
+
+## 4. The health process {#host-health-server}
+
+`/healthz` is unauthenticated, and a report runs real work: a probe file, `SELECT 1`, the migrations directory and `schema_migrations`. Run on every request, anyone who can reach the endpoint makes the host do that work as fast as they can send requests (#47). So a host serves its probes from **`Macaw.Host.Health.Server`, the health process it starts in its own supervision tree and names** (`name:`, required), and points the plug at it: `report: {Macaw.Host.Health.Server, :report, [MyApp.Health]}`. The report and its time are held in that process; the library holds no state of its own, no `:persistent_term` and no table.
+
+- **What can't change without a deploy is checked once, at boot.** The `boot:` checks (the migrations a release carries, `Macaw.Host.Health.migrations/1`) run when the process starts, before it answers anyone, and their results are in every report beside the others', fixed for the release's life.
+- **A report is no older than `Macaw.Host.Health.Server.max_age/0`, 2 s.** `Macaw.Host.Health.Server.report/1` answers the last report while it is younger than that; otherwise it runs the `checks:` (`Macaw.Host.Health.report/3`, under its deadline, `extra:` merged in) and keeps the report with the time it was made. A failure therefore shows within the age. The age is fixed, not a setting: it only has to be shorter than any monitor's probe interval and long enough to absorb a burst, and set too long a failure would show late.
+- **One run at a time:** the process runs one report at a time, and a caller arriving during a run waits for it and is answered its report, so a burst of probes runs the checks once, whatever its size.
+- **Its time is injected:** `clock:`, a function of no arguments answering a monotonic time in milliseconds (`System.monotonic_time(:millisecond)` by default), so a test sets the time instead of waiting for it.
+- **Options it can't take are a value:** `Macaw.Host.Health.Server.start_link/1` answers `{:error, faults}`, every fault a string, for no `:name`, an unknown option, `checks:` or `boot:` that isn't a keyword list of functions of no arguments, a name in both, an `extra:` setting `:healthy` or `:checks`, a `deadline:` that isn't a positive integer, or a `clock:` that isn't a function of no arguments.
+
+```test:health-server-once
+twenty probes arriving while a held check runs all wait for that run and are answered its report; a probe within the age is answered the same report; the check ran once
+```
+
+```test:health-server-age
+with the injected clock, a report is served until it is max_age/0 (2000 ms) old, so a database gone after a report is reported from the age on, counted from when a report was made
+```
+
+```test:health-server-boot
+a boot check answering {:error, "1 pending"} ran once, before the first answer, and its result is in every report beside the checks' and the extra
+```
+
+```test:health-server-options
+start_link/1 without a name answers its fault; with an unknown option, a name that isn't one, a check that isn't a function, a name in both lists, an extra setting :healthy, a zero deadline and a clock that isn't a function, every fault in one list
+```
+
+```test:health-server-cost
+100 probes of /healthz against a SQLite repo cost a bounded count of the node's reductions through the health process, under a tenth of running the report on every probe; the repo's pending migration, checked at boot, is reported
+```

@@ -25,6 +25,11 @@ defmodule Macaw.Host.Health do
   healthy and `503` when not) and `Macaw.Host.Release.status/1` (the line
   `<app>-ctl status` reads), call it.
 
+  An app serves its probes through `Macaw.Host.Health.Server`, the health process
+  it starts and names: it checks migrations once at boot and answers a report no
+  older than two seconds, one run at a time, so `/healthz` costs the same however
+  often it is asked.
+
   A check that raises is reported as an error naming the exception, never
   a crash of the report: the point of a health check is to answer while
   something is broken. A check that returns anything else (a bare string,

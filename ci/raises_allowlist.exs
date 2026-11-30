@@ -79,5 +79,39 @@
     class: :mix_task,
     reason:
       "how mix macaw.host.ctl --check fails (class f): the committed script can't be read or differs, the {:error, message} of Ctl.compare/2"
+  },
+  # The request plugs, merged in from macaw_plug (#54, spec/09 §5): every entry a ! twin.
+  %{
+    at: {Macaw.Plug.ClientIp, :config!, 1},
+    class: :bang,
+    reason:
+      "config/1's twin, which init/1 answers: a malformed static trusted_proxies list fails where the pipeline is built"
+  },
+  %{
+    at: {Macaw.Plug.RateLimit, :config!, 1},
+    class: :bang,
+    reason:
+      "config/1's twin, which init/1 answers: a limiter's options written in a host's pipeline"
+  },
+  %{
+    at: {Macaw.Plug.RateLimit, :new!, 2},
+    class: :bang,
+    reason: "new/2's twin, for a limiter written in a host's code"
+  },
+  %{
+    at: {Macaw.Plug.SecurityHeaders, :config!, 1},
+    class: :bang,
+    reason:
+      "config/1's twin, which init/1 answers: an unknown option or a policy it can't write fails where the pipeline is built"
+  },
+  %{
+    at: {Macaw.Plug.SecurityHeaders, :permissions_policy!, 1},
+    class: :bang,
+    reason: "permissions_policy/1's twin, for features written in a host's code"
+  },
+  %{
+    at: {Macaw.Plug.SecurityHeaders, :policy!, 2},
+    class: :bang,
+    reason: "policy/2's twin, for directives written in a host's code"
   }
 ]

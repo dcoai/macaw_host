@@ -60,6 +60,9 @@ defmodule Macaw.Host.MixProject do
   defp deps do
     [
       {:plug, "~> 1.16", optional: true},
+      # Macaw.Plug.ClientIp's event (spec/09), beside plug as its plugs are (macaw_plug merged
+      # in, dco-tek/macaw/macaw#478); plug brings it already.
+      {:telemetry, "~> 1.2", optional: true},
       {:ecto_sql, "~> 3.12", optional: true},
       {:stream_data, "~> 1.1", only: :test},
       # A real repo for the database checks (Health.database/1, migrations/1, Release.migrate/1).

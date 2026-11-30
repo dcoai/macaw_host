@@ -10,7 +10,8 @@ Every deployable project carried the same host-side code, implemented by hand, a
 - **release entry points** for the control script: one protocol for arguments and answers, `migrate`, the config commands and `status` ([03](03-release.md));
 - **health:** named checks in one report shape, and a plug that serves it ([04](04-health.md));
 - **build info:** the build's SHA and version, fixed at the app's compile time ([05](05-build.md));
-- **the `<app>-ctl` generator:** the single-file host control script, generated from generic modules, the app's description and its own commands ([06](06-ctl-generator.md), [07](07-ctl-script.md), [08](08-ctl-commands.md)).
+- **the `<app>-ctl` generator:** the single-file host control script, generated from generic modules, the app's description and its own commands ([06](06-ctl-generator.md), [07](07-ctl-script.md), [08](08-ctl-commands.md));
+- **request plugs** under their own names, `Macaw.Plug.*`: the client's address behind trusted proxies, rate limiting, and a strict Content-Security-Policy with the standard security headers ([09](09-plugs.md), [10](10-client-ip.md), [11](11-rate-limit.md), [12](12-security-headers.md)). They were the macaw_plug package, which merged in here because everyone who used it had macaw_host (dco-tek/macaw/macaw#478 decision 6b, #53).
 
 Backups of the data directory and database were part of the proposal and left this release: two adopters on two database stacks, filed later as Research (macaw_compose#33, owner decision).
 
@@ -52,7 +53,7 @@ Everything a host holds for an app lives in one data directory:
 ## 3. Dependencies {#host-dependencies}
 
 - **Runtime:** OTP and Elixir's standard library only (`:logger`, `:crypto`, `:eex`). `JSON` is Elixir's own, so **Elixir 1.18 or newer** is required, and nothing adds a JSON library.
-- **Optional:** `plug` (for `Macaw.Host.Health.Plug`, compiled only when Plug is present) and `ecto_sql` (for `Macaw.Host.Release.migrate/1`, `Macaw.Host.Health.database/1` and `Macaw.Host.Health.migrations/1`, which need it at call time) (macaw_compose#33, owner decision).
+- **Optional:** `plug` (for `Macaw.Host.Health.Plug` and the plugs of [10](10-client-ip.md)–[12](12-security-headers.md), each compiled only when Plug is present), `telemetry` (for `Macaw.Plug.ClientIp`'s event, beside plug, which brings it) and `ecto_sql` (for `Macaw.Host.Release.migrate/1`, `Macaw.Host.Health.database/1` and `Macaw.Host.Health.migrations/1`, which need it at call time) (macaw_compose#33, owner decision).
 - **Development and test only:** `surfex`, which keeps the spec, tests and code aligned (macaw_compose spec/00 §4.1).
 - **Test only:** `stream_data`, and `ecto_sqlite3` for the database checks (`Macaw.Host.Health.database/1`, `Macaw.Host.Health.migrations/1` and `Macaw.Host.Release.migrate/1` run against a real SQLite repo).
 - **The application** starts one process, a `Task.Supervisor` named `Macaw.Host.Health.Tasks`, under which health checks run ([04 §2](04-health.md#host-health-isolation)).

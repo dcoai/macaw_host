@@ -7,7 +7,7 @@ defmodule Macaw.Host.OverviewTest do
   use ExUnit.Case, async: true
 
   @tag verifies: "host-dependencies"
-  test "Elixir 1.18 or newer, the standard library at run time, optional plug and ecto_sql, the rest dev or test only, one Task.Supervisor" do
+  test "Elixir 1.18 or newer, the standard library at run time, optional plug, telemetry and ecto_sql, the rest dev or test only, one Task.Supervisor" do
     config = Mix.Project.config()
     assert config[:elixir] == "~> 1.18"
     assert Version.match?("1.18.0", config[:elixir])
@@ -24,7 +24,7 @@ defmodule Macaw.Host.OverviewTest do
         &elem(&1, 0)
       )
 
-    assert Enum.sort(by_kind[{true, nil}]) == [:ecto_sql, :plug]
+    assert Enum.sort(by_kind[{true, nil}]) == [:ecto_sql, :plug, :telemetry]
     assert by_kind[{false, [:dev, :test]}] == [:surfex]
     assert Enum.sort(by_kind[{false, :test}]) == [:ecto_sqlite3, :stream_data]
     # Docs for Hex (macaw_compose#155).

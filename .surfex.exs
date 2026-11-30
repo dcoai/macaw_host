@@ -17,7 +17,12 @@
   spec_classes: [
     {"orientation", "describes what macaw_host holds and the pattern it serves; asserts nothing a test checks",
      files: ["spec/README.md"]},
-    {"adopter-rule", "an obligation on the app that adopts the generated script, its image and its CI; each app's own spec and pipeline hold it, not this library's tests"}
+    {"adopter-rule", "an obligation on the app that adopts the generated script, its image and its CI; each app's own spec and pipeline hold it, not this library's tests"},
+    # The request plugs' chapters (spec/09–12, merged in from macaw_plug, #54): a chapter's
+    # opening paragraph says why its module exists and where it came from; every behavior
+    # it names is stated, and verified, in the chapter's own sections.
+    {"chapter-intro",
+     "a chapter's introduction: the module's purpose and provenance; each behavior it names is stated and verified in the chapter's sections"}
   ],
   # Units not built yet are deferred to their macaw_compose proposal (`<!-- surfex: deferred #N -->`);
   # `mix surfex.status --issues` asks macaw_compose whether it is still open.

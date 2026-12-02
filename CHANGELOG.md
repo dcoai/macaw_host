@@ -1,6 +1,10 @@
 # Changelog
 
-## Unreleased
+## v0.4.0 (2026-12-02)
+
+Breaking, so a minor bump: errors are values, and the request plugs move in from macaw_plug under their own names (dco-tek/macaw/macaw#478), so a host that took macaw_plug takes macaw_host instead. Each entry names what a caller changes.
+
+- The README lists the `Macaw.Plug.*` modules (#56).
 
 - **The request plugs move in from macaw_plug, under their own names** (#54, #53, dco-tek/macaw/macaw#478 decision 6b, spec/09–12). `Macaw.Plug.ClientIp`, `Macaw.Plug.RateLimit` (with `Macaw.Plug.RateLimit.Table`), `Macaw.Plug.SecurityHeaders`, `Macaw.Plug.Ip` and `Macaw.Plug.Fault` are now macaw_host's, along with their tests and spec chapters (09 the plugs, 10 the client address, 11 rate limiting, 12 security headers). They are unchanged in what they answer. macaw_plug's only user, macaw_auth, depends on macaw_host anyway, so a separate package separated no dependency. The three plugs compile only where plug is present, as `Macaw.Host.Health.Plug` does, and macaw_host gains `telemetry` as an optional dependency beside `plug`, which brings it already. **Migration:** replace the `macaw_plug` dependency with `macaw_host`. No module is renamed. The macaw_plug package is retired at the coordinated release.
 

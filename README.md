@@ -18,11 +18,15 @@ Host glue for deployable Phoenix apps, implemented once for the Macaw family's h
 | `Macaw.Host.Build` | `use Macaw.Host.Build, otp_app: :my_app`: the build's SHA and version, fixed when the app compiles |
 | `Macaw.Host.Ctl` | generates the app's `<app>-ctl` from the generic modules in `priv/ctl/`, the `:ctl` description in its `mix.exs` (`Macaw.Host.Ctl.Description`) and its own `Ctl.AppCommands`; `mix macaw.host.ctl` writes it, `--check` fails CI when the committed script differs |
 | `Macaw.Host.Ctl.Recorder` | the stand-in for a generated script's `Ctl.World`, so an app's tests assert every command's exact docker argv without docker |
+| `Macaw.Plug.ClientIp`, `Macaw.Plug.Ip` | the client's address behind trusted proxies, by the right-most-untrusted rule; addresses and CIDRs compiled once |
+| `Macaw.Plug.RateLimit`, `Macaw.Plug.RateLimit.Table` | rate limiting by GCRA, keyed by client (an IPv6 client by its /64), with the table that holds and sweeps the buckets |
+| `Macaw.Plug.SecurityHeaders` | a closed-by-default content security policy and the security headers, built once at `init/1`, inline scripts allowed by hash |
+| `Macaw.Plug.Fault` | a plug's fault, `{path, reason, words}`, answered as a value |
 
-Part of [Macaw](https://github.com/dcoai/macaw) (spec/00 §4, host libraries). Released by git tag.
+Part of [Macaw](https://github.com/dcoai/macaw) (spec/00 §4, host libraries).
 
 From Hex:
 
 ```elixir
-{:macaw_host, "~> 0.3.0"}
+{:macaw_host, "~> 0.4.0"}
 ```

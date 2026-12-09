@@ -1,5 +1,7 @@
 # 13 — Serving below a path prefix {#host-base-path}
 
+<!-- surfex: class chapter-intro -->
+
 An app can be served below a path prefix, behind a proxy that mounts it there (#58). On one internal host, each app sits at its own path behind Collpa's proxy backend: `http://cn2/kids/` is one app, `/snow` another. The proxy strips the prefix and sends `X-Forwarded-Prefix` (collpa#334), and it doesn't rewrite bodies. A request for `/kids/x` therefore reaches the app as `/x`, so its routes match as they always did, but every URL it writes must carry `/kids`, or the browser leaves the app.
 
 A plug that follows the header on each request can't do this. Phoenix takes the prefix from the endpoint's configured `url: [path: …]`, which it turns into the endpoint's `script_name` at boot, and three things depend on it: `~p` paths, `static_path`, `static_url` and `url`; LiveView, which strips `script_name` from a join's URL before routing it; and the socket URL in the app's JavaScript. So the prefix is **configuration, one setting**, and macaw_host holds it once for every app rather than each app solving it alone.
@@ -49,3 +51,50 @@ with url [host: "cn2", port: 80]: nil keeps the config; /kids gives url [host: "
 ```test:base-path-values
 property: check/1, cast/1 and endpoint_config/2 answer {:ok, _} or {:error, _} for any term or text, never raising
 ```
+
+## 3. The session cookie {#host-base-path-session}
+
+Apps served below path prefixes on one host share an origin. `Plug.Session` sets its cookie on `/` unless told otherwise, so on that host every app's session cookie would go to every other app. On the base path it goes to its own app only.
+
+An endpoint builds its plugs when it compiles, but the base path is read at runtime, from the app's configuration. So **`Macaw.Plug.Session`** is `Plug.Session` with the cookie's `:path` read on each request:
+
+```elixir
+plug Macaw.Plug.Session, Keyword.put(@session_options, :base_path, {:my_app, :base_path})
+```
+
+- **`:base_path`** is `{app, setting}`, read with `Macaw.Host.Config.get/2` on each request (a `:persistent_term` read). `nil`, the root, is the path `/`.
+- Every other option is `Plug.Session`'s, which needs `:store` and `:key`. **`:path` is refused,** since the base path sets it.
+- `Macaw.Plug.Session.config/1` answers `{:ok, config}` or `{:error, faults}` naming every option that is wrong, each a `Macaw.Plug.Fault` ([09 §5](09-plugs.md#plug-errors)): a missing or malformed `:base_path` (`{app, setting}`), `:store` (a module or `:cookie`) or `:key` (a cookie name), and a `:path`. `config!/1` is its twin.
+- **`init/1` initializes `Plug.Session` once,** from `config!/1`'s options, so a store option `Plug.Session` refuses (the cookie store without `:signing_salt`) fails where the pipeline is built, in `Plug.Session`'s words, not on every request. `call/2` puts the path in that config's cookie options and runs `Plug.Session`.
+- LiveView reads the session from the cookie by its name and store, so `@session_options` for the socket's `connect_info` stays as it was.
+
+**A path is not a security boundary.** Apps on one host share an origin: script in one can read another's cookies that aren't `HttpOnly`, its storage, and its pages, so a cross-site scripting hole in one app reaches all of them. The cookie path keeps each app from *receiving* the others' sessions; it isolates nothing. Apps that must be isolated from each other need separate host names.
+
+```test:session-cookie-path
+a request through the plug that writes the session, in an app whose base_path is /kids, sets the cookie with path /kids (in resp_cookies and the set-cookie header); in an app at the root, path /
+```
+
+```test:session-config
+config/1 with no options names :base_path, :store and :key as required; with a string base_path, a string store, an empty key and a :path, each invalid; options that aren't a keyword list are one fault; good options answer the config; config!/1 raises the faults' words
+```
+
+```test:session-init-store
+init/1 with the cookie store and no :signing_salt raises Plug.Session's ArgumentError naming it; with good options it answers Plug.Session's initialized config and the base path's place
+```
+
+## 4. The socket URL {#host-base-path-socket}
+
+<!-- surfex: class adopter-rule -->
+
+The LiveView socket's URL is written in the app's JavaScript, which the base path never reaches on its own. The root layout carries it, and `app.js` reads it:
+
+```heex
+<meta name="base-path" content={Macaw.Host.Config.get(:my_app, :base_path) || ""} />
+```
+
+```javascript
+const basePath = document.querySelector("meta[name='base-path']")?.content ?? ""
+const liveSocket = new LiveSocket(basePath + "/live", Socket, {params: {_csrf_token: csrfToken}})
+```
+
+That is the only change an app makes in its JavaScript. The content is a base path or empty, and a base path is letters, digits, `-`, `.`, `_`, `~` and `/` (§1), so it needs no escaping in the attribute or the URL. macaw_host provides no function component for the line, which would make it depend on Phoenix LiveView.

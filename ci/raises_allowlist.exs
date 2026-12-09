@@ -94,6 +94,12 @@
       "config/1's twin, which init/1 answers: a limiter's options written in a host's pipeline"
   },
   %{
+    at: {Macaw.Plug.Session, :config!, 1},
+    class: :bang,
+    reason:
+      "config/1's twin, which init/1 calls: the session's options written in a host's endpoint"
+  },
+  %{
     at: {Macaw.Plug.RateLimit, :new!, 2},
     class: :bang,
     reason: "new/2's twin, for a limiter written in a host's code"

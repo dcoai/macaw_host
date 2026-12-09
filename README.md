@@ -21,6 +21,7 @@ Host glue for deployable Phoenix apps, implemented once for the Macaw family's h
 | `Macaw.Plug.ClientIp`, `Macaw.Plug.Ip` | the client's address behind trusted proxies, by the right-most-untrusted rule; addresses and CIDRs compiled once |
 | `Macaw.Plug.RateLimit`, `Macaw.Plug.RateLimit.Table` | rate limiting by GCRA, keyed by client (an IPv6 client by its /64), with the table that holds and sweeps the buckets |
 | `Macaw.Plug.SecurityHeaders` | a closed-by-default content security policy and the security headers, built once at `init/1`, inline scripts allowed by hash |
+| `Macaw.Host.BasePath`, `Macaw.Plug.Session` | an app served below a path prefix: the `:base_path` setting, the endpoint's config, and the session cookie on that path |
 | `Macaw.Plug.Fault` | a plug's fault, `{path, reason, words}`, answered as a value |
 
 Part of [Macaw](https://github.com/dcoai/macaw) (spec/00 §4, host libraries).

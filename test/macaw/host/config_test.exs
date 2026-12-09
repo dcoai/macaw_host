@@ -480,6 +480,8 @@ defmodule Macaw.Host.ConfigTest do
         {{:enum, [:open, :closed]}, :ajar, {:error, "must be one of [:open, :closed]"}},
         {{:enum, [:open, :closed]}, "open", {:error, "must be one of [:open, :closed]"}},
         {:string_list, ["a", 1], {:error, "must be a list of strings"}},
+        {:base_path, "/app", {:ok, "/app"}},
+        {:base_path, nil, {:ok, nil}},
         {:string, 1, {:error, "must be a string"}}
       ]
 
@@ -498,7 +500,9 @@ defmodule Macaw.Host.ConfigTest do
         {:port, "eighty", {:error, "must be a port number (1–65535)"}},
         {{:enum, [:open, :closed]}, " closed ", {:ok, :closed}},
         {{:enum, [:open, :closed]}, "ajar", {:error, "must be one of open, closed"}},
-        {:string_list, " a ,, b ", {:ok, ["a", "b"]}}
+        {:string_list, " a ,, b ", {:ok, ["a", "b"]}},
+        {:base_path, " /app ", {:ok, "/app"}},
+        {:base_path, "", {:ok, nil}}
       ]
 
       for {type, text, answer} <- cast,

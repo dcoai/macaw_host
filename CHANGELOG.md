@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **New: a base path, so an app can be served below a path prefix behind a proxy that strips it** (#61, #58, spec/13). The setting type `:base_path` (`nil` the root, or `/segment[/segment…]`, each wrong shape refused by name at boot) and `Macaw.Host.BasePath.endpoint_config/2`, which puts it in the endpoint's `url[:path]` (and `static_url[:path]` only where the app set a `static_url`), answering what an endpoint's `init/2` answers.
 - **New: `Macaw.Plug.RateLimit.peek/3`, what `check/3` would answer at `now`, taking no slot** (#60, #57, spec/11 §3). `:ok` or `{:error, seconds_to_wait}`, the same seconds, from one lookup with no write. A host can then count only failures with `check/3` and refuse a key over its limit on every request with `peek/3`, on one limiter (snow-removal-tracker-ex#372), without reading the table's rows. `check/3` answers as before; the two now decide in one function.
 - The health process's cost test counts what its claim says: each check runs 100 times without the process and once through it, and only the caller's and the health process's reductions are bounded, never the node's, which a loaded CI runner inflated to a failure (#59, #55, spec/04 §4).
 

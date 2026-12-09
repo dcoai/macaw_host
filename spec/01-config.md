@@ -79,6 +79,7 @@ property: write!/3 then read!/1 returns the same map, for maps of nested lists, 
 | `:port` | an integer in 1–65535 | the same, in 1–65535 |
 | `{:enum, [atom]}` | one of the atoms | one of their names, trimmed |
 | `:string_list` | a list of strings | comma-separated, each trimmed, empty ones dropped |
+| `:base_path` | `nil` or a path such as `"/app"` ([13 §1](13-base-path.md#host-base-path-setting)) | the path, trimmed; empty is `nil` |
 | `{:custom, module}` | `module.check(value)` | `module.cast(string)` |
 | `{:custom, {m, f}}` | whatever `m.f(value)` returns | the same, given the string |
 

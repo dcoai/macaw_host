@@ -24,10 +24,45 @@ Host glue for deployable Phoenix apps, implemented once for the Macaw family's h
 | `Macaw.Host.BasePath`, `Macaw.Plug.Session`, `Macaw.Plug.BasePath` | an app served below a path prefix: the `:base_path` setting, the endpoint's config, the session cookie on that path, and a health warning when the proxy's prefix differs |
 | `Macaw.Plug.Fault` | a plug's fault, `{path, reason, words}`, answered as a value |
 
+## Serving below a path prefix
+
+An app behind a proxy that mounts it at a path (`http://host/kids/`) and strips the prefix routes as it always did, but every URL it writes must carry the prefix. Five steps, each in [spec/13](https://github.com/dcoai/macaw_host/blob/main/spec/13-base-path.md):
+
+1. **Declare the setting** among the app's settings: `{:base_path, :base_path, nil}`. `nil` serves at the root; on a host, `<app>-ctl config set base_path '"/kids"'` (a string, quoted), or the env var `<PREFIX>_BASE_PATH=/kids`. A wrong shape (`kids`, `/kids/`) stops the boot, named.
+2. **Put it in the endpoint**, in its `init/2`, so `~p` paths, static paths, redirects and LiveView all carry it:
+
+   ```elixir
+   def init(_key, config),
+     do: Macaw.Host.BasePath.endpoint_config(config, Macaw.Host.Config.get(:my_app, :base_path))
+   ```
+
+3. **Put the session cookie on it**, in place of `plug Plug.Session, @session_options`, so apps sharing a host don't receive each other's sessions:
+
+   ```elixir
+   plug Macaw.Plug.Session, Keyword.put(@session_options, :base_path, {:my_app, :base_path})
+   ```
+
+4. **Point the socket at it.** In the root layout, `<meta name="base-path" content={Macaw.Host.Config.get(:my_app, :base_path) || ""} />`; in `app.js`:
+
+   ```javascript
+   const basePath = document.querySelector("meta[name='base-path']")?.content ?? ""
+   const liveSocket = new LiveSocket(basePath + "/live", Socket, {params: {_csrf_token: csrfToken}})
+   ```
+
+5. **Check the proxy agrees**, so a wrong mount or setting shows in `<app>-ctl status` and `/healthz` as a warning rather than as broken links:
+
+   ```elixir
+   plug Macaw.Plug.BasePath, base_path: {:my_app, :base_path}, trusted_proxies: ["10.0.0.0/8"]
+   # among the health process's checks:
+   prefix: fn -> Macaw.Plug.BasePath.health({:my_app, :base_path}) end
+   ```
+
+**A path is not a security boundary.** Apps on one host share an origin: script in one can read another's cookies that aren't `HttpOnly`, its storage and its pages, so a cross-site scripting hole in one app reaches all of them. The cookie path keeps each app from receiving the others' sessions; it isolates nothing. Apps that must be isolated from each other need separate host names.
+
 Part of [Macaw](https://github.com/dcoai/macaw) (spec/00 §4, host libraries).
 
 From Hex:
 
 ```elixir
-{:macaw_host, "~> 0.4.0"}
+{:macaw_host, "~> 0.4.1"}
 ```

@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## v0.4.1 (2026-12-09)
+
+Additive, so a patch: nothing a host calls changes, and a host on `~> 0.4.0` takes it as it is. What the apps moving behind Collpa's path proxy need (milestone "Apps behind Collpa"): serving below a path prefix, and a rate-limit check that takes no slot. The README's new section, "Serving below a path prefix", has the five adoption steps (#64).
 
 - **New: a base path, so an app can be served below a path prefix behind a proxy that strips it** (#61, #58, spec/13). The setting type `:base_path` (`nil` the root, or `/segment[/segment…]`, each wrong shape refused by name at boot) and `Macaw.Host.BasePath.endpoint_config/2`, which puts it in the endpoint's `url[:path]` (and `static_url[:path]` only where the app set a `static_url`), answering what an endpoint's `init/2` answers.
   - **`Macaw.Plug.Session`** (#62, spec/13 §3): `Plug.Session` with the cookie on the base path, read from the app's configuration on each request (`base_path: {app, setting}`), so apps sharing a host don't receive each other's sessions. `Plug.Session` is initialized once, where the pipeline is built. A path is not a security boundary: apps on one host share an origin.

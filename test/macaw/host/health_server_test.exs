@@ -1,7 +1,6 @@
 defmodule Macaw.Host.HealthServerTest do
-  # Not async: the cost test counts the node's reductions, which only a suite running
-  # nothing else beside it leaves to the probes it counts (ExUnit runs every async module
-  # first, then these one at a time).
+  # Not async: the cost test configures TestRepo in the application environment, which is
+  # the node's.
   use ExUnit.Case, async: false
 
   import Plug.Test
@@ -175,22 +174,35 @@ defmodule Macaw.Host.HealthServerTest do
               ]}
   end
 
-  # Every process's reductions on the node over `fun`, as a probe's work is spread over
-  # the caller, the health process and the checks' tasks: counted, never timed.
-  defp node_reductions(fun) do
-    {before, _} = :erlang.statistics(:exact_reductions)
+  # The checks of the cost test, each counting its runs in its own slot of `runs`.
+  @counted [database: 1, migrations: 2, data_dir: 3]
+
+  defp counted(runs, name, check) do
+    fn ->
+      :atomics.add(runs, Keyword.fetch!(@counted, name), 1)
+      check.()
+    end
+  end
+
+  defp runs(runs), do: Map.new(@counted, fn {name, i} -> {name, :atomics.get(runs, i)} end)
+
+  # The reductions of the given processes over `fun`: the work the probes cause there and
+  # nowhere else, so a process the node runs beside them (a timer, a logger, the code
+  # server loading a module) is never charged to them (#55). Counted, never timed.
+  defp reductions(pids, fun) do
+    count = fn -> Enum.sum_by(pids, &elem(Process.info(&1, :reductions), 1)) end
+    before = count.()
     fun.()
-    {done, _} = :erlang.statistics(:exact_reductions)
-    done - before
+    count.() - before
   end
 
   defp probes(report, n) do
     opts = Health.Plug.init(report: report)
-    node_reductions(fn -> for _ <- 1..n, do: Health.Plug.call(conn(:get, "/healthz"), opts) end)
+    for _ <- 1..n, do: Health.Plug.call(conn(:get, "/healthz"), opts)
   end
 
   @tag verifies: "health-server-cost"
-  test "health-server-cost: a burst of probes costs about one run, whatever its size",
+  test "health-server-cost: a burst of probes costs one run, whatever its size",
        %{tmp_dir: dir} = context do
     TestRepo.configure(dir)
     on_exit(fn -> Application.delete_env(:macaw_host, TestRepo) end)
@@ -200,37 +212,55 @@ defmodule Macaw.Host.HealthServerTest do
     migrations = fn -> Health.migrations(TestRepo) end
     data_dir = fn -> Health.writable(dir) end
 
-    # Counted 2026-11-18 (#47), the node's reductions for 100 probes of /healthz against a
-    # SQLite repo: 2,595,000 with the report run on every probe (SELECT 1, the migrations
-    # directory and schema_migrations, a probe file), about 26,000 a probe; 101,000
-    # through the health process, the migrations checked at boot and the rest run once,
-    # 99 probes answered the recent report, about 1,000 a probe, most of it the plug's
-    # JSON. The bounds leave room for the node's own work in between.
-    direct =
-      probes(
-        {Health, :report, [[database: database, migrations: migrations, data_dir: data_dir]]},
-        100
-      )
+    # Without the health process, every probe runs every check.
+    direct = :atomics.new(3, signed: false)
 
-    assert direct >= 1_000_000, "100 probes, each running its report: #{direct} reductions"
+    probes(
+      {Health, :report,
+       [
+         [
+           database: counted(direct, :database, database),
+           migrations: counted(direct, :migrations, migrations),
+           data_dir: counted(direct, :data_dir, data_dir)
+         ]
+       ]},
+      100
+    )
+
+    assert runs(direct) == %{database: 100, migrations: 100, data_dir: 100}
 
     server!()
     {_ref, now} = clock()
+    served = :atomics.new(3, signed: false)
 
     name =
       start(
         [
-          checks: [database: database, data_dir: data_dir],
-          boot: [migrations: migrations],
+          checks: [
+            database: counted(served, :database, database),
+            data_dir: counted(served, :data_dir, data_dir)
+          ],
+          boot: [migrations: counted(served, :migrations, migrations)],
           clock: now
         ],
         context
       )
 
-    served = probes({Server, :report, [name]}, 100)
+    # One probe runs the checks; the 100 after it, within the age, answer its report. The
+    # migrations ran once, at boot.
+    probes({Server, :report, [name]}, 1)
+
+    cost =
+      reductions([self(), Process.whereis(name)], fn -> probes({Server, :report, [name]}, 100) end)
+
+    assert runs(served) == %{database: 1, migrations: 1, data_dir: 1}
     # The pending migration found at boot is reported, with every probe.
     assert Server.report(name).checks.migrations == {:error, "1 pending"}
-    assert served <= 250_000, "100 probes through the health process: #{served} reductions"
-    assert served * 10 <= direct, "100 probes: #{served} served, #{direct} run each time"
+
+    # Measured 2026-12-09 (#55), the caller's and the health process's reductions for the 100
+    # probes after the first: 60,584 to 60,594 in five runs, about 600 a probe, most of it
+    # the plug's JSON. The report's tasks ran no check, so nothing is outside the count. The
+    # bound is twice that; a probe that ran the report would cost about 26,000 (#47).
+    assert cost <= 120_000, "100 probes through the health process: #{cost} reductions"
   end
 end

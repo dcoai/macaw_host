@@ -125,5 +125,5 @@ start_link/1 without a name answers its fault; with an unknown option, a name th
 ```
 
 ```test:health-server-cost
-100 probes of /healthz against a SQLite repo cost a bounded count of the node's reductions through the health process, under a tenth of running the report on every probe; the repo's pending migration, checked at boot, is reported
+100 probes of /healthz against a SQLite repo run each check 100 times without the health process, and once through it (the migrations at boot, the others on the first probe); the 100 probes after the first cost a bounded count of the caller's and the health process's reductions, never the node's; the repo's pending migration, checked at boot, is reported
 ```

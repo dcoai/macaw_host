@@ -62,6 +62,16 @@ It needs the table (§5) running; without it, it raises.
 rate {1, :minute}: allowed at 0; refused at 0 with {:error, 60}; refused 1 µs before the minute with {:error, 1}; allowed at exactly 60 s
 ```
 
+`Macaw.Plug.RateLimit.peek/3` answers what `check/3` would for the key at `now`, `:ok` or `{:error, seconds}` with the same seconds, **taking no slot and writing nothing:** one lookup, so concurrent `check/3` calls are unaffected and a key never seen stays absent (`:ok`). A host builds "count the failures, then lock out" on one limiter with it: `check/3` on each refusal takes a slot, and `peek/3` on every request refuses an address over its limit before anything else runs, a valid credential included (snow-removal-tracker-ex#372). The two decide in one place, so they can't disagree.
+
+```test:rate-peek
+after any sequence of check/3 calls on a key, peek/3 at a time answers what check/3 at that time answers, and peeking any number of times changes no later check/3
+```
+
+```test:rate-peek-absent
+peek/3 on a key never seen is :ok, at 0 and at the default clock, and inserts no row; at 0 after one check/3 with rate {1, :minute}, {:error, 60}, and the row is unchanged
+```
+
 ## 4. The plug {#plug-rate-plug}
 
 `Macaw.Plug.RateLimit.config/1` takes `:id` (required), `:rate` and `:burst` (as `new/2`), and the three below, and answers `{:ok, config}`, or `{:error, faults}` naming every option that is wrong: a missing `:id`, a rate or burst `new/2` refuses, a `:key`, `:on_limit` or `:now` of none of the shapes below. `Macaw.Plug.RateLimit.config!/1` answers the config or raises `ArgumentError` with the faults' words, and `init/1` answers `config!/1`, so bad options fail where the pipeline is built. The options:

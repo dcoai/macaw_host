@@ -125,18 +125,50 @@ if Code.ensure_loaded?(Plug) do
             else: check(limiter, key, now)
 
         [{^row_key, stored} = old] ->
-          tat = max(stored, now)
+          case decide(limiter, stored, now) do
+            {:error, _seconds} = refused ->
+              refused
 
-          if tat - now > limiter.tolerance do
-            {:error, max(1, div(tat - now - limiter.tolerance + 999_999, 1_000_000))}
-          else
-            match = [{old, [], [{:const, {row_key, tat + limiter.interval}}]}]
+            {:ok, next} ->
+              match = [{old, [], [{:const, {row_key, next}}]}]
 
-            if :ets.select_replace(Table, match) == 1,
-              do: :ok,
-              else: check(limiter, key, now)
+              if :ets.select_replace(Table, match) == 1,
+                do: :ok,
+                else: check(limiter, key, now)
           end
       end
+    end
+
+    @doc """
+    What `check/3` would answer for `key` at `now`, taking no slot: `:ok`, or
+    `{:error, seconds_to_wait}`, the same seconds. One lookup and no write, so a
+    host can ask on every request whether a key is over its limit while only
+    some requests (a refused token, say) take a slot.
+    """
+    @spec peek(t(), term(), integer()) :: :ok | {:error, pos_integer()}
+    def peek(%__MODULE__{} = limiter, key, now \\ System.monotonic_time(:microsecond))
+        when is_integer(now) do
+      case :ets.lookup(Table, {limiter.id, key}) do
+        [] ->
+          :ok
+
+        [{_row_key, stored}] ->
+          case decide(limiter, stored, now) do
+            {:ok, _next} -> :ok
+            {:error, _seconds} = refused -> refused
+          end
+      end
+    end
+
+    # The decision for a key whose stored TAT is `stored`, at `now`: `{:ok, next}`, the
+    # TAT a slot taken now leaves, or `{:error, seconds}`, rounded up and at least 1.
+    # check/3 and peek/3 both decide here, so they can't disagree.
+    defp decide(limiter, stored, now) do
+      tat = max(stored, now)
+
+      if tat - now > limiter.tolerance,
+        do: {:error, max(1, div(tat - now - limiter.tolerance + 999_999, 1_000_000))},
+        else: {:ok, tat + limiter.interval}
     end
 
     @doc """

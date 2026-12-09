@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- **New: `Macaw.Plug.RateLimit.peek/3`, what `check/3` would answer at `now`, taking no slot** (#60, #57, spec/11 §3). `:ok` or `{:error, seconds_to_wait}`, the same seconds, from one lookup with no write. A host can then count only failures with `check/3` and refuse a key over its limit on every request with `peek/3`, on one limiter (snow-removal-tracker-ex#372), without reading the table's rows. `check/3` answers as before; the two now decide in one function.
+- The health process's cost test counts what its claim says: each check runs 100 times without the process and once through it, and only the caller's and the health process's reductions are bounded, never the node's, which a loaded CI runner inflated to a failure (#59, #55, spec/04 §4).
+
 ## v0.4.0 (2026-12-02)
 
 Breaking, so a minor bump: errors are values, and the request plugs move in from macaw_plug under their own names (dco-tek/macaw/macaw#478), so a host that took macaw_plug takes macaw_host instead. Each entry names what a caller changes.

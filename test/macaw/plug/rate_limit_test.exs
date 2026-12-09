@@ -152,6 +152,43 @@ defmodule Macaw.Plug.RateLimitTest do
     end
   end
 
+  @tag verifies: "rate-peek"
+  property "peek answers what check would at that time, and peeking changes no later check" do
+    check all(
+            count <- integer(1..20),
+            burst <- integer(1..10),
+            steps <- list_of({integer(0..400_000), integer(0..3)}, min_length: 1, max_length: 60)
+          ) do
+      # Two limiters on one rate, the same checks on both; only `peeked` is also peeked.
+      peeked = limiter(rate: {count, :second}, burst: burst)
+      plain = limiter(rate: {count, :second}, burst: burst)
+
+      Enum.reduce(steps, 0, fn {gap, peeks}, t ->
+        t = t + gap
+        answers = for _ <- 0..peeks//1, do: RateLimit.peek(peeked, :k, t)
+        checked = RateLimit.check(peeked, :k, t)
+
+        assert Enum.uniq(answers) == [checked]
+        assert checked == RateLimit.check(plain, :k, t)
+        t
+      end)
+    end
+  end
+
+  @tag verifies: "rate-peek-absent"
+  test "peek on a key never seen is :ok and writes nothing; on a used key it reads the wait" do
+    l = limiter(rate: {1, :minute})
+
+    assert RateLimit.peek(l, :k, 0) == :ok
+    # at the default clock too, whatever its reading
+    assert RateLimit.peek(l, :k) == :ok
+    assert :ets.lookup(Table, {l.id, :k}) == []
+
+    assert RateLimit.check(l, :k, 0) == :ok
+    assert RateLimit.peek(l, :k, 0) == {:error, 60}
+    assert :ets.lookup(Table, {l.id, :k}) == [{{l.id, :k}, 60 * @second}]
+  end
+
   @tag verifies: "plug-rate-cas"
   test "concurrent first requests on a new key: one inserts the row, the rest decide again against it" do
     l = limiter(rate: {1, :hour}, burst: 1)

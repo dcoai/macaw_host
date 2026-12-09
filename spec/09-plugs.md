@@ -10,7 +10,8 @@ The request plugs are request-level guards that every deployable Macaw-family ap
 - **the client's address behind trusted proxies:** `Macaw.Plug.ClientIp`, over the address and CIDR handling of `Macaw.Plug.Ip` ([10](10-client-ip.md));
 - **rate limiting:** `Macaw.Plug.RateLimit`, a generic cell rate algorithm (GCRA) in ETS, as a function and as a plug, with `Macaw.Plug.RateLimit.Table` owning and sweeping its table ([11](11-rate-limit.md));
 - **security headers:** `Macaw.Plug.SecurityHeaders`, a closed Content-Security-Policy, per-response script hashes, the standard headers and a Permissions-Policy by feature, with a Phoenix-compatible preset and a report-only mode to step into it ([12](12-security-headers.md));
-- **the session cookie on the app's base path:** `Macaw.Plug.Session`, `Plug.Session` with the cookie's path read from the app's configuration on each request, for an app served below a path prefix ([13 §3](13-base-path.md#host-base-path-session)).
+- **the session cookie on the app's base path:** `Macaw.Plug.Session`, `Plug.Session` with the cookie's path read from the app's configuration on each request, for an app served below a path prefix ([13 §3](13-base-path.md#host-base-path-session));
+- **the proxy's prefix against the base path:** `Macaw.Plug.BasePath`, which records a trusted proxy's `X-Forwarded-Prefix` that differs from the app's base path, for its health check ([13 §5](13-base-path.md#host-base-path-prefix)).
 
 It does not hold an authentication throttle. A request rate per key and exponential backoff after failures are different policies, so the throttle stays in `macaw_auth`, which uses `Macaw.Plug.ClientIp` for its per-address key (macaw_compose#34, owner decision).
 
@@ -18,7 +19,7 @@ It does not hold an authentication throttle. A request rate per key and exponent
 
 <!-- surfex: class orientation -->
 
-The plugs need `plug` and `telemetry` (which `plug` itself depends on), both optional dependencies of `macaw_host` ([00 §3](00-overview.md#host-dependencies)), and no Phoenix, Ecto or JSON library (macaw_compose#34). `Macaw.Plug.ClientIp`, `Macaw.Plug.RateLimit`, `Macaw.Plug.SecurityHeaders` and `Macaw.Plug.Session` are compiled only when Plug is present, as `Macaw.Host.Health.Plug` is; `Macaw.Plug.Ip`, `Macaw.Plug.Fault` and `Macaw.Plug.RateLimit.Table` need neither. None of the composition libraries depends on them.
+The plugs need `plug` and `telemetry` (which `plug` itself depends on), both optional dependencies of `macaw_host` ([00 §3](00-overview.md#host-dependencies)), and no Phoenix, Ecto or JSON library (macaw_compose#34). `Macaw.Plug.ClientIp`, `Macaw.Plug.RateLimit`, `Macaw.Plug.SecurityHeaders`, `Macaw.Plug.Session` and `Macaw.Plug.BasePath` are compiled only when Plug is present, as `Macaw.Host.Health.Plug` is; `Macaw.Plug.Ip`, `Macaw.Plug.Fault` and `Macaw.Plug.RateLimit.Table` need neither. None of the composition libraries depends on them.
 
 ## 3. Defaults are closed {#plug-closed}
 

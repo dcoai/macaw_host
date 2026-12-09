@@ -10,11 +10,11 @@ defmodule Macaw.Plug.ErrorsTest do
 
   import Plug.Test
 
-  alias Macaw.Plug.{ClientIp, Fault, Ip, RateLimit, SecurityHeaders, Session}
+  alias Macaw.Plug.{BasePath, ClientIp, Fault, Ip, RateLimit, SecurityHeaders, Session}
 
   doctest Fault
 
-  @plugs [ClientIp, RateLimit, SecurityHeaders, Session]
+  @plugs [ClientIp, RateLimit, SecurityHeaders, Session, BasePath]
   @keys [
     :id,
     :rate,

@@ -112,9 +112,18 @@ if Code.ensure_loaded?(Plug) do
     def init(opts), do: config!(opts)
 
     @impl true
-    def call(conn, {:static, trusted}), do: put_client(conn, trusted)
+    def call(conn, config), do: put_client(conn, trusted(config))
 
-    def call(conn, {:dynamic, {m, f, a}}), do: put_client(conn, dynamic_cidrs(apply(m, f, a)))
+    @doc """
+    The trusted proxies of a config `config/1` answered, as blocks: a static list as
+    compiled, a dynamic one asked now, an entry that doesn't parse dropped (and
+    reported, as `attach_default_logger/1` says), an answer that isn't a list trusting
+    nothing. Another plug that trusts the same proxies (`Macaw.Plug.BasePath`) asks
+    here, so the two can't disagree.
+    """
+    @spec trusted(config()) :: [Ip.block()]
+    def trusted({:static, blocks}), do: blocks
+    def trusted({:dynamic, {m, f, a}}), do: dynamic_cidrs(apply(m, f, a))
 
     @doc """
     The client address for a peer, its `X-Forwarded-For` entries (left to

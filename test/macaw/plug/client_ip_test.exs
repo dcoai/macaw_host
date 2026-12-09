@@ -401,6 +401,30 @@ defmodule Macaw.Plug.ClientIpTest do
 
   def proxies, do: :persistent_term.get({__MODULE__, :proxies})
 
+  def listed(answer), do: answer
+
+  describe "trusted/1 (#63)" do
+    @tag verifies: "client-ip-trusted"
+    test "a config's trusted proxies as the plug uses them: static as compiled, dynamic asked now" do
+      {:ok, static} = ClientIp.config(trusted_proxies: ["10.0.0.0/8"])
+      {:ok, [block]} = ClientIp.compile(["10.0.0.0/8"])
+      assert ClientIp.trusted(static) == [block]
+
+      ref =
+        :telemetry_test.attach_event_handlers(self(), [
+          [:macaw_plug, :client_ip, :bad_proxy_entry]
+        ])
+
+      dynamic = {:dynamic, {__MODULE__, :listed, [["10.0.0.0/8", "not-a-cidr"]]}}
+      assert ClientIp.trusted(dynamic) == [block]
+
+      assert_receive {[:macaw_plug, :client_ip, :bad_proxy_entry], ^ref, %{count: 1},
+                      %{entry: "not-a-cidr"}}
+
+      assert ClientIp.trusted({:dynamic, {__MODULE__, :listed, [:nope]}}) == []
+    end
+  end
+
   describe "the default logger" do
     import ExUnit.CaptureLog
 

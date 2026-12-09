@@ -98,3 +98,36 @@ const liveSocket = new LiveSocket(basePath + "/live", Socket, {params: {_csrf_to
 ```
 
 That is the only change an app makes in its JavaScript. The content is a base path or empty, and a base path is letters, digits, `-`, `.`, `_`, `~` and `/` (§1), so it needs no escaping in the attribute or the URL. macaw_host provides no function component for the line, which would make it depend on Phoenix LiveView.
+
+## 5. The proxy's prefix {#host-base-path-prefix}
+
+The proxy sends the prefix it stripped as `X-Forwarded-Prefix`. When that differs from the app's base path, every URL the app writes leaves it: the proxy's mount or the app's config is wrong. **`Macaw.Plug.BasePath`** compares the two on each request and records a mismatch, and its health check reports it, so the mismatch shows in `<app>-ctl status` and `/healthz` instead of as quietly broken pages:
+
+```elixir
+plug Macaw.Plug.BasePath, base_path: {:my_app, :base_path}, trusted_proxies: ["10.0.0.0/8"]
+
+Macaw.Host.Health.report(prefix: fn -> Macaw.Plug.BasePath.health({:my_app, :base_path}) end)
+```
+
+- **The header is read only from a trusted proxy:** the socket peer must be one of `:trusted_proxies`, the same option, the same compiled list and the same dynamic form as `Macaw.Plug.ClientIp`'s ([10 §3](10-client-ip.md#plug-client-ip-config)), asked through `Macaw.Plug.ClientIp.trusted/1`. Anyone else could send the header. A request without it, or from anyone else, is not compared.
+- **It never changes routing:** the conn passes on as it came, `path_info` and `script_name` untouched. The proxy has already stripped the prefix; the base path is the endpoint's (§2).
+- **The root is `nil` on both sides:** a proxy at the root sends `""` or `/`, and both match an unset base path. A health message calls it "the root".
+- **A matching request writes nothing.** A mismatch is recorded, in `:persistent_term` under `{Macaw.Plug.BasePath, {app, setting}}`, only when it differs from the one recorded, and logged once then at warning. However often a proxy sends the same wrong prefix, that is one write and one log line. The record stays until the app restarts, which a corrected base path needs anyway.
+- **`Macaw.Plug.BasePath.health/1`** of `{app, setting}` is `:ok`, or `{:warn, "a trusted proxy sent X-Forwarded-Prefix <sent>, but <setting> is <configured>"}`: a warning, so the app stays healthy ([04 §1](04-health.md#host-health-checks)). Its pages work where they are reached directly; it is the proxy's links that break.
+- `Macaw.Plug.BasePath.config/1` answers `{:ok, config}` or `{:error, faults}` naming a missing or malformed `:base_path`, `Macaw.Plug.ClientIp`'s faults for `:trusted_proxies`, and any other option; `config!/1` is its twin, which `init/1` answers ([09 §5](09-plugs.md#plug-errors)).
+
+```test:prefix-health
+an app at /kids is :ok before any request and after a trusted proxy sends /kids; after /kid, a warning is logged naming both and health/1 is {:warn, "a trusted proxy sent X-Forwarded-Prefix \"/kid\", but base_path is \"/kids\""}; an app at the root is :ok after "/" and "", and warns "… \"/snow\", but base_path is the root" after /snow
+```
+
+```test:prefix-trust
+a different prefix from an untrusted peer leaves health :ok, and the conn passes on unhalted with path_info and script_name as they came; a trusted request with no header leaves it :ok; a dynamic trusted_proxies is asked as ClientIp asks it
+```
+
+```test:prefix-writes-once
+fifty matching requests write no record; fifty sending the same wrong prefix write it once and log it once
+```
+
+```test:prefix-config
+config/1 with no base_path, an unknown option and a trusted_proxies entry ClientIp refuses names all three; a string base_path is invalid; good options answer the config with the compiled trust; config!/1 raises the faults' words
+```

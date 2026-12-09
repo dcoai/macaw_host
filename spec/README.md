@@ -17,6 +17,6 @@
 | [10 — Client address](10-client-ip.md) | `Macaw.Plug.Ip` (addresses, CIDRs, IPv4-mapped normalization) and `Macaw.Plug.ClientIp` (the right-most-untrusted rule, trusted proxies, the untrusted-forward event and its logger) | implemented |
 | [11 — Rate limiting](11-rate-limit.md) | `Macaw.Plug.RateLimit` (GCRA, `new/2`, `check/3`, `peek/3`, the plug) and `Macaw.Plug.RateLimit.Table` (the table and its sweep) | implemented |
 | [12 — Security headers](12-security-headers.md) | `Macaw.Plug.SecurityHeaders` (the closed default policy, directive overrides, script hashes, the standard headers, HSTS) | implemented |
-| [13 — Serving below a path prefix](13-base-path.md) | `Macaw.Host.BasePath`: the `:base_path` setting and the endpoint's config | §1–2 implemented (#61); the session cookie, the socket URL and the prefix check follow (#62, #63) |
+| [13 — Serving below a path prefix](13-base-path.md) | `Macaw.Host.BasePath` (the `:base_path` setting and the endpoint's config), `Macaw.Plug.Session` (the session cookie on the base path), the socket URL, and `Macaw.Plug.BasePath` (the proxy's prefix against the base path, in health) | implemented |
 
 Every heading carries an anchor prefixed `host-`, so links into this spec stay stable when a heading is reworded. Each behavioral rule carries a test hint (a fenced block whose info string is `test:<id>`) that says what a test of it must show.

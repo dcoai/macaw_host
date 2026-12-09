@@ -142,6 +142,12 @@ config/1 with "10.0.0.0/40" answers {:error, [{[:trusted_proxies, 0], :invalid, 
 with trusted_proxies {M, :f, []}, a request is resolved against what M.f/0 returns at that request: trusted while it returns ["10.0.0.0/8"], untrusted once it returns []
 ```
 
+`Macaw.Plug.ClientIp.trusted/1` answers a config's trusted proxies as blocks, as the plug uses them on a request: a static list as compiled, a dynamic one asked now, each bad entry dropped and reported as above. Another plug that trusts the same proxies asks here, so the two can't disagree ([13 §5](13-base-path.md#host-base-path-prefix)).
+
+```test:client-ip-trusted
+trusted/1 of a static config is its blocks; of {M, :f, []} answering ["10.0.0.0/8", "not-a-cidr"], the one block, with bad_proxy_entry emitted for "not-a-cidr"; of an answer that isn't a list, []
+```
+
 ## 4. What the plug sets {#plug-client-ip-call}
 
 `Macaw.Plug.ClientIp.call/2`, for each request:

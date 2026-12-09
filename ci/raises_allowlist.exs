@@ -94,6 +94,12 @@
       "config/1's twin, which init/1 answers: a limiter's options written in a host's pipeline"
   },
   %{
+    at: {Macaw.Plug.BasePath, :config!, 1},
+    class: :bang,
+    reason:
+      "config/1's twin, which init/1 answers: the prefix check's options written in a host's pipeline"
+  },
+  %{
     at: {Macaw.Plug.Session, :config!, 1},
     class: :bang,
     reason:
